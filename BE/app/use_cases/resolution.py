@@ -183,8 +183,9 @@ async def _tell_guest(
     if conv.owner is not ConversationOwner.agent:
         return False
     prompt = (
-        "Write ONE short sentence telling the guest that their request is fixed and the case "
-        f"is being closed. Language code: {conv.language}. Do not name amounts, times, promises, "
+        "Write ONE short sentence telling the guest that the team reports their request as fixed "
+        "and asking them to tell us if anything is still wrong. Do NOT say the case is closed. "
+        f"Language code: {conv.language}. Do not name amounts, times, promises, "
         f"internal ids or teams. Request: {case.title}."
     )
     try:

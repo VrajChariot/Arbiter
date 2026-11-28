@@ -102,7 +102,7 @@ async def list_messages(
     query = sa.select(Message).where(Message.conversation_id == conversation_id)
     if not include_private:
         query = query.where(Message.role != MessageRole.system)
-    rows = await db.execute(query.order_by(Message.at, Message.id))
+    rows = await db.execute(query.order_by(Message.at, Message.seq))
     return list(rows.scalars().all())
 
 
@@ -112,7 +112,7 @@ async def recent_messages(
     query = sa.select(Message).where(Message.conversation_id == conversation_id)
     if not include_private:
         query = query.where(Message.role != MessageRole.system)
-    rows = await db.execute(query.order_by(Message.at.desc(), Message.id.desc()).limit(limit))
+    rows = await db.execute(query.order_by(Message.at.desc(), Message.seq.desc()).limit(limit))
     return list(reversed(rows.scalars().all()))
 
 

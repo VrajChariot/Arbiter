@@ -323,7 +323,7 @@ async def _turn(
     if notifier is not None and assigned:
         deliveries += await notifier.record(db, await assignment_items(db, assigned), now=now)
     if notifier is not None and handoff_reason is not None and not guard_blocked:
-        deliveries = await _notify_staff(
+        deliveries += await _notify_staff(
             db,
             notifier=notifier,
             kind="emergency" if analysis.category == "emergency" else "handoff",

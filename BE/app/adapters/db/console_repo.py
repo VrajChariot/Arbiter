@@ -87,7 +87,7 @@ async def _last_messages(
         .where(Message.conversation_id.in_(conversation_ids))
         .where(Message.role != MessageRole.system)
         .distinct(Message.conversation_id)
-        .order_by(Message.conversation_id, Message.at.desc(), Message.id.desc())
+        .order_by(Message.conversation_id, Message.at.desc(), Message.seq.desc())
     )
     return {m.conversation_id: m for m in rows.scalars().all()}
 
@@ -184,7 +184,7 @@ async def load_detail(
     messages = await db.execute(
         sa.select(Message)
         .where(Message.conversation_id == conv.id)
-        .order_by(Message.at, Message.id)
+        .order_by(Message.at, Message.seq)
     )
     suggestion_row = (
         await db.execute(

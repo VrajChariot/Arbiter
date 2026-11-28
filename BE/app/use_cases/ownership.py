@@ -139,7 +139,7 @@ async def consume_agent_notes(db: AsyncSession, conversation_id: uuid.UUID) -> l
         sa.select(Message)
         .where(Message.conversation_id == conversation_id)
         .where(Message.role == MessageRole.system)
-        .order_by(Message.at, Message.id)
+        .order_by(Message.at, Message.seq)
     )
     texts: list[str] = []
     for message in rows.scalars().all():
@@ -156,7 +156,7 @@ async def _last_guest_channel(db: AsyncSession, conversation_id: uuid.UUID) -> s
             sa.select(Message)
             .where(Message.conversation_id == conversation_id)
             .where(Message.role == MessageRole.guest)
-            .order_by(Message.at.desc(), Message.id.desc())
+            .order_by(Message.at.desc(), Message.seq.desc())
             .limit(1)
         )
     ).scalar_one_or_none()

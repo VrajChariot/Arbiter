@@ -314,6 +314,7 @@ class Message(Base):
     role: Mapped[MessageRole] = mapped_column(_enum(MessageRole))
     text: Mapped[str] = mapped_column(sa.Text)
     at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    seq: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), unique=True)  # order within ties
     llm_meta: Mapped[dict | None] = mapped_column(JSONB)
 
 
