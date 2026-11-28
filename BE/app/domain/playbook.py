@@ -1,0 +1,84 @@
+"""The playbook: what to do in a case, as validated data. No IO, no vendor SDKs."""
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
+from app.domain.enums import Priority, Scope
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Team(_Strict):
+    id: str
+    name: str
+    description: str = ""
+
+
+class CaseType(_Strict):
+    id: str
+    name: str
+    description: str  # one line; used as classifier criteria
+    signals: list[str]  # how to recognise it (EN, DE and other guest languages)
+    scope: Scope
+    team: str  # owns the case; Guest Communication always stays responsible for the guest
+    notify_teams: list[str] = []  # other teams that take part
+    default_priority: Priority
+    agent_may_resolve: bool
+    steps: list[str]
+    escalate_when: list[str]
+    closes_when: str  # a case is done only when this holds and the guest has been told
+    guest_message: str  # what the guest is told (content guidance, said in the guest's language)
+    allow_web_search: bool = False
+    unsettled: list[str] = []  # points Arbio's own pages disagree on: never invent an answer
+
+
+class EmergencyPolicy(_Strict):
+    guest_message: dict[str, str]  # language code -> text; must contain en and de
+
+    @model_validator(mode="after")
+    def _check(self) -> "EmergencyPolicy":
+        for lang in ("en", "de"):
+            if lang not in self.guest_message:
+                raise ValueError(f"emergency.guest_message needs a '{lang}' text")
+        for lang, text in self.guest_message.items():
+            if "112" not in text:
+                raise ValueError(f"emergency.guest_message['{lang}'] must contain 112")
+        return self
+
+
+class ClosurePolicy(_Strict):
+    guest_options: list[str]
+
+
+class Playbook(_Strict):
+    version: int
+    teams: list[Team]
+    response_targets: dict[Priority, str]  # how fast each priority is handled
+    guardrails: list[str]  # rules that hold for every case; go into the agent's system prompt
+    case_types: list[CaseType]
+    emergency: EmergencyPolicy
+    unit_closure: ClosurePolicy
+
+    @model_validator(mode="after")
+    def _check(self) -> "Playbook":
+        team_ids = [t.id for t in self.teams]
+        if len(set(team_ids)) != len(team_ids):
+            raise ValueError("duplicate team ids")
+        case_ids = [c.id for c in self.case_types]
+        if len(set(case_ids)) != len(case_ids):
+            raise ValueError("duplicate case type ids")
+        if not self.case_types:
+            raise ValueError("at least one case type is required")
+        missing = set(Priority) - set(self.response_targets)
+        if missing:
+            raise ValueError(f"response_targets missing: {sorted(p.value for p in missing)}")
+        known = set(team_ids)
+        for case in self.case_types:
+            for team in [case.team, *case.notify_teams]:
+                if team not in known:
+                    raise ValueError(f"case type '{case.id}': unknown team '{team}'")
+        return self
+
+    def case(self, case_id: str) -> CaseType | None:
+        return next((c for c in self.case_types if c.id == case_id), None)

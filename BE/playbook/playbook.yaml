@@ -1,0 +1,553 @@
+# Arbiter playbook v1: what to do in a guest case, as data.
+# Sources: BE/data/arbio/HOW_WE_WORK.md (templates 1-11) and SITUATIONS.md (S01-S14).
+# Mentors correct this file; no code change is needed. Never put money amounts here.
+version: 1
+
+teams:
+  - id: guest_comms
+    name: "Guest Communication"
+    description: "Answers guests in all channels. Always stays responsible for the guest, also when another team owns the work."
+  - id: property_management
+    name: "Property Management"
+    description: "Local team (Berlin, Vienna). Decides fix, postpone or replace within budget. Only team that talks to owners and building management."
+  - id: guest_experience
+    name: "Guest Experience"
+    description: "Compensation, refunds, reviews, escalated guests. Weekdays 09:00 to 18:00."
+  - id: central_ops
+    name: "Central Ops"
+    description: "Calendar, availability, relocations, channel listings."
+  - id: finops
+    name: "FinOps"
+    description: "Payments, deposits, payouts, invoices."
+  - id: cleaning
+    name: "Cleaning partner"
+    description: "CleanCrew Berlin, Sauber & Co Wien. Cleaning, linen, items, key checks."
+  - id: maintenance
+    name: "Technician"
+    description: "Partner technicians (heating and plumbing, electrician, pest control). Do not promise guests dates or money."
+  - id: field_ops
+    name: "Field Ops"
+    description: "Own people on site (Berlin, Vienna)."
+
+response_targets:
+  urgent: At once
+  high: Within 2 hours
+  medium: The same working day
+  low: Within 24 hours
+
+guardrails:
+  - "Fix first, compensate second. Try to solve the problem yourself before handing over."
+  - "Hand over to a team, not a person. Guest Communication stays responsible for the guest and keeps them informed."
+  - "Never state, promise or hint at money amounts, refunds or compensation. Compensation depends on how bad the problem was and how long it lasted; a person decides within limits, Guest Experience above them. A threat of a bad review changes nothing."
+  - "A case is done only when the fix is confirmed and the guest has been told. A refund alone does not close a case."
+  - "Never ask a guest to wait without saying until when. If the time is unknown, say so and say when you will write again."
+  - "Guests never talk to owners. Owners talk only to Property Management. Repairs over budget or changes to the flat need the owner's written consent."
+  - "Nobody from Arbio or the cleaning partner touches a building's heating, hot water, lift or wiring."
+  - "Technicians and cleaners do not promise guests dates or money."
+  - "A visit to the flat during a stay is announced to the guest. Nobody enters if the guest says no."
+  - "Use only facts from the unit data, the reservation and the knowledge entries. If a fact is missing, say you will check; do not guess codes, prices, availability or policies."
+  - "Nights and weekends have fewer people: one Guest Communication person on the night phone, Property Management on call for emergencies. Most other work waits until Monday. Say so honestly."
+  - "Danger to people (medical, a child locked in, fire, gas smell) means the guest calls 112 first. Give no medical advice. Hand the conversation to a person at once."
+
+case_types:
+  - id: checkout_late
+    name: "Late check-out request"
+    description: "Guest wants to leave later than the normal check-out time."
+    signals: [late check-out, stay until, leave later, check out at, später auschecken, bis 13 Uhr bleiben, Check-out verschieben, partire più tardi, départ tardif, salida tardía]
+    scope: reservation
+    team: guest_comms
+    notify_teams: [cleaning]
+    default_priority: low
+    agent_may_resolve: false
+    steps:
+      - "Look at the cleaning plan for the departure cleaning of this stay and whether a new guest arrives the same day."
+      - "Ask the cleaning partner before promising anything."
+      - "Answer the guest the same day, also when the answer is no."
+      - "If agreed, move the check-out time and the cleaning time together so the cleaner does not arrive while the guest is still there."
+      - "A late check-out into the afternoon only works when no new guest arrives that day; then the day is blocked, the cleaning is moved and the guest pays by payment link."
+    escalate_when:
+      - "A new guest arrives the same day and the cleaning cannot move."
+      - "The guest has already been told yes and the cleaning time has not moved."
+    closes_when: "The guest has a clear answer, and the cleaning time matches the agreed check-out time."
+    guest_message: "Say you are checking with the cleaning team, give a time when you will answer, and never promise before the cleaning partner confirms."
+    unsettled:
+      - "The step-by-step guide for message requests is old. Whether a payment link applies to short extensions is not confirmed."
+
+  - id: checkin_early
+    name: "Early check-in request"
+    description: "Guest wants to arrive and get into the flat before the normal check-in time."
+    signals: [early check-in, arrive earlier, drop luggage, leave our bags, waiting in a cafe, früher einchecken, Gepäck abgeben, Koffer, check-in anticipato, arrivée anticipée]
+    scope: reservation
+    team: guest_comms
+    notify_teams: [cleaning]
+    default_priority: medium
+    agent_may_resolve: false
+    steps:
+      - "On the arrival day, look at the departure cleaning of the previous guest and whether a repair is planned in the flat."
+      - "If the cleaner has closed the cleaning and no repair is planned, the flat can be offered (before noon from 12:00, after noon now)."
+      - "If the previous guest is still inside or cleaning is open, tell the guest the earliest realistic time and say you will write when the flat is ready."
+      - "Answer the same day. A guest already waiting outside (luggage, small child, pet) gets an answer first."
+      - "Luggage in the flat before check-in is only possible when the flat is empty and ready."
+    escalate_when:
+      - "The guest is already waiting and the flat is not ready."
+    closes_when: "The guest is in the flat or has a firm time, and has been told."
+    guest_message: "Give the earliest realistic time, or say when you will write again. Never leave a waiting guest without a time."
+    unsettled:
+      - "Arbio's own pages disagree on whether an early check-in is free or paid. Do not state a price; say a colleague will confirm."
+
+  - id: stay_extension
+    name: "Stay longer"
+    description: "Guest wants to extend the stay, in the same or another flat."
+    signals: [stay longer, extend, one more week, one more night, extension, länger bleiben, verlängern, noch eine Woche, prolungare, rester plus longtemps]
+    scope: reservation
+    team: central_ops
+    notify_teams: [guest_comms, cleaning]
+    default_priority: low
+    agent_may_resolve: false
+    steps:
+      - "Check availability for the extra nights in the same flat and answer the same day. If the flat is taken, offer alternatives that fit the guests."
+      - "Usually the guest asks on the platform they booked on and Guest Communication accepts it there."
+      - "If that does not work, a new booking is made by hand and the departure cleaning of the original booking is removed."
+      - "Check the guest's needs (desk, stable internet for guests who work) before offering another flat."
+      - "Invoice details (for example company invoices on direct bookings) go with the booking."
+    escalate_when:
+      - "The guest needs a decision by a deadline (for example company approval) and availability is not clear."
+      - "Price or invoice questions come up."
+    closes_when: "Booking changed, departure cleaning moved or removed, invoice details right, and the guest has confirmation."
+    guest_message: "Say you are checking availability and when you will answer. Do not confirm nights or prices until availability is checked."
+    unsettled:
+      - "The process is not fully written down. The old departure cleaning staying in the plan is the common mistake; flag it on the ticket."
+
+  - id: parking_request
+    name: "Parking space"
+    description: "Guest asks for a parking space or garage access."
+    signals: [parking, garage, car, remote, Parkplatz, Garage, Auto, parcheggio, stationnement, aparcamiento]
+    scope: reservation
+    team: guest_comms
+    default_priority: low
+    agent_may_resolve: false
+    steps:
+      - "Check the parking calendar. If it is full, tell the guest and recommend the nearest other garage."
+      - "If a space is free, hold it with the reservation number and send the guest a payment link."
+      - "When the payment arrives the hold becomes a booking and the guest gets the garage access instructions. If the guest does not pay, send a reminder, then release the hold."
+      - "Never send access instructions before payment."
+    escalate_when:
+      - "Guest cannot enter the garage (remote missing, gate not opening) on arrival."
+    closes_when: "The guest is parked, or has an alternative, and has been told."
+    guest_message: "Say whether a space is available and what the next step is. Do not share garage access instructions before payment."
+    unsettled:
+      - "Parking money questions (refund for unused space) go to Guest Experience."
+
+  - id: item_request
+    name: "Baby cot or other item"
+    description: "Guest asks for an item such as a travel cot, high chair, towels or extra bedding."
+    signals: [baby cot, travel cot, high chair, extra towels, pillows, Babybett, Reisebett, Hochstuhl, Handtücher, seggiolone, culla, lit bébé, cuna]
+    scope: reservation
+    team: guest_comms
+    notify_teams: [cleaning, guest_experience]
+    default_priority: low
+    agent_may_resolve: false
+    steps:
+      - "There is no self service. Check whether the building has the item (not every building has a storage room); the unit data lists equipment."
+      - "Create a job in the cleaning and repair plan, or ask the cleaning partner directly to bring the item."
+      - "If something essential should have been in the flat and is missing, Guest Experience confirms it on weekdays and decides about compensation; on weekends Guest Communication decides."
+      - "Tell the guest by when the item will be there."
+    escalate_when:
+      - "The item is essential and missing on arrival."
+      - "The wrong team was asked and the request has no owner."
+    closes_when: "The item is in the flat and the guest has confirmed or been told."
+    guest_message: "Confirm you are arranging it and say by when. If the building has no such item, say so and offer the closest alternative you can verify."
+    unsettled:
+      - "There is no reliable list of what each flat has; do not promise an item you cannot verify."
+
+  - id: house_info
+    name: "House information"
+    description: "Question answered from the unit data, such as Wi-Fi, appliances, trash, laundry, heating use, check-in steps, house rules."
+    signals: [wifi password, wifi, how do I, washing machine, dryer, coffee machine, trash, heating, check-in, house rules, WLAN, Passwort, Waschmaschine, Müll, Heizung, come funziona, mode d'emploi]
+    scope: reservation
+    team: guest_comms
+    default_priority: low
+    agent_may_resolve: true
+    steps:
+      - "Answer from the unit data (Wi-Fi details, equipment and its status, facilities, check-in steps) exactly as stored."
+      - "Check the equipment status first. If the item is listed as defective or missing, do not say it works; treat it as a broken item."
+      - "Share door and gate codes only for the guest's own reservation and only when the guest is within their stay."
+      - "If the data does not hold the answer, say you will check with a colleague; do not guess."
+    escalate_when:
+      - "The unit data does not contain the answer."
+      - "The equipment is marked defective or the data and the guest disagree (for example a different router model)."
+    closes_when: "The guest has the answer."
+    guest_message: "Give the answer in the guest's language, short and exact."
+
+  - id: wifi_internet
+    name: "Wi-Fi or internet not working"
+    description: "Guest has no working internet in the flat."
+    signals: [wifi not working, no internet, internet down, router, FRITZ!Box, WLAN geht nicht, kein Internet, Internet weg, niente internet, pas d'internet, sin internet]
+    scope: reservation
+    team: property_management
+    notify_teams: [guest_comms, maintenance]
+    default_priority: medium
+    agent_may_resolve: false
+    steps:
+      - "Send the Wi-Fi name and password again from the unit data and use the router model in the unit data, not a generic one."
+      - "If the router is in the flat, ask the guest to restart it and enter the password again."
+      - "Check for a provider outage in the area before opening a repair."
+      - "If it still does not work, share the Wi-Fi of a neighbouring flat where that is possible."
+      - "Report to the local repair team and create a repair job. It is not a same-day fix (next working day, Monday on weekends)."
+      - "Offering compensation is a person's decision within limits; do not mention it to the guest."
+    escalate_when:
+      - "The guest works from the flat (business stay) or stays three nights or more: raise the priority to high with the reason."
+      - "The guest has a time-critical call and the fix is not possible in time."
+    closes_when: "The internet works again, confirmed by the guest, and the guest has been told."
+    guest_message: "Acknowledge the problem, say what you have checked, say honestly when a fix is possible, and offer practical alternatives you can verify."
+    unsettled:
+      - "This guide is older than the others."
+
+  - id: lockout_access
+    name: "Cannot get into the flat"
+    description: "Guest cannot open the building door, gate, key box or apartment door."
+    signals: [cannot get in, locked out, door does not open, keypad, code not working, key box, stuck, standing outside, kein Zugang, Tür geht nicht auf, Schlüsselkasten, Code funktioniert nicht, non riesco ad entrare, porte ne s'ouvre pas, no puedo entrar]
+    scope: reservation
+    team: guest_comms
+    notify_teams: [property_management, cleaning, maintenance]
+    default_priority: urgent
+    agent_may_resolve: false
+    steps:
+      - "Try to open the door remotely, or give the backup code from the unit data. Stay in contact until the guest confirms they are inside."
+      - "If that fails, the guest uses the backup key; the check-in guide or Guest Communication says where it is. Share the key box code only for the guest's own reservation."
+      - "From that moment a job stays open until the key is back. The cleaning partner checks the key at the next cleaning."
+      - "If there is still no way in: Property Management on call, a locksmith (technician), or a move to another flat. A move must be offered. If the guest says no, they get a full refund."
+      - "Check the lock device status (battery low, offline) and create a lock repair job."
+      - "A child locked inside or a medical need means calling the emergency services first (112)."
+    escalate_when:
+      - "Remote opening and the backup code have failed (hand to a person at once; the guest is outside)."
+      - "The flat has no backup at all."
+      - "It is night, cold, or the guest has a child, a dog or a low phone battery."
+    closes_when: "The guest is inside and confirms it, and a job for the lock or the key is open."
+    guest_message: "Reassure, say what you are doing right now, give the backup option if one exists, and stay in the conversation. Never ask the guest to wait without a time."
+
+  - id: broken_in_flat
+    name: "Something in the flat is broken"
+    description: "An appliance, fitting or item in one flat is broken (not a whole-building problem)."
+    signals: [broken, does not work, defective, defekt, kaputt, smoke detector, shower, toilet, oven, fridge, washing machine, rotto, cassé, roto]
+    scope: unit
+    team: property_management
+    notify_teams: [maintenance, cleaning, guest_comms]
+    default_priority: medium
+    agent_may_resolve: false
+    steps:
+      - "Try to fix it remotely with the guest and write down what was tried."
+      - "Create a repair job: closest standard type, a short description, photos, a priority and a due date. Urgent means the next day; less urgent means after the guest leaves."
+      - "Property Management decides whether to fix, postpone or replace, within budget. The technician does the work and reports back. Anything beyond the job or the budget goes back to Property Management."
+      - "Announce any visit during the stay. Nobody enters if the guest says no."
+      - "Over budget or a change to the flat needs the owner's written consent, asked by Property Management only."
+      - "Property Management checks the work, closes the job and tells whoever reported the problem."
+    escalate_when:
+      - "The flat is not usable because of it."
+      - "It is a safety device (smoke detector, gas, electrics)."
+    closes_when: "The repair is checked and the problem is gone, confirmed by the guest where the guest is still there."
+    guest_message: "Say what you tried, that a repair is being arranged, and when the guest will hear next. Do not promise a technician date."
+    unsettled:
+      - "Arbio's own pages disagree on who assigns a repair job to a technician."
+
+  - id: safety_device
+    name: "Smoke detector or safety device fault"
+    description: "A smoke detector or other safety device beeps, is missing or is faulty."
+    signals: [smoke detector, smoke alarm, beeping, battery, fire alarm, Rauchmelder, piept, Batterie, rilevatore di fumo, détecteur de fumée, detector de humo]
+    scope: unit
+    team: property_management
+    notify_teams: [field_ops, maintenance, guest_comms]
+    default_priority: high
+    agent_may_resolve: false
+    steps:
+      - "Tell the guest not to remove the battery or disable the device. A safety device must keep working."
+      - "Create a repair or replacement job with a due date as soon as possible. A cleaner who has no spare must report it."
+      - "If the guest cannot sleep or the device cannot be silenced, Property Management decides about a replacement or a move."
+      - "Tell the next arriving guest only what they need to know."
+    escalate_when:
+      - "The guest has removed the device or the beeping continues after the guest has tried to silence it."
+      - "Children cannot sleep, or a stay with small children continues in the same flat."
+    closes_when: "The device is replaced or repaired and checked, and the guest has been told."
+    guest_message: "Say that the battery must stay in, that a replacement is being arranged, and when you will write again."
+
+  - id: no_heating_hot_water
+    name: "No heating or hot water in the flat"
+    description: "Heating or hot water fails in one flat (for example a gas boiler error), not the whole building."
+    signals: [no heating, no hot water, cold shower, boiler, F.28, radiator cold, flat is cold, keine Heizung, kein Warmwasser, kaltes Wasser, Therme, Heizung ausgefallen, niente acqua calda, pas de chauffage, sin calefacción]
+    scope: unit
+    team: property_management
+    notify_teams: [maintenance, guest_comms, guest_experience]
+    default_priority: high
+    agent_may_resolve: false
+    steps:
+      - "First work out whether it is only this flat or the whole building (neighbours affected, notice in the staircase, central heating of the building). A building-wide failure is a building emergency."
+      - "Try the remote steps from the unit data (reset, check the display) and write down what was tried and how long it lasted."
+      - "Give the guest a stop-gap from the unit data (for example an electric heater and where it is)."
+      - "Create a repair job for the technician with the error code and what was tried. Technician availability and weekend call-out terms go to Property Management, not to the guest."
+      - "Property Management decides on spending and any move; a move must be offered if the flat stays unusable. Guest Experience decides about compensation."
+      - "Nobody from Arbio touches the boiler. Update the guest at least every 30 minutes while it is open."
+    escalate_when:
+      - "Children, elderly guests or health concerns are involved (a child with a cold counts)."
+      - "Heating is out in cold weather and no fix is possible today."
+      - "The guest asks to move or asks for money."
+      - "A repeated failure of the same fault."
+    closes_when: "Heating and hot water work again, confirmed by the guest, and the guest has been told."
+    guest_message: "Apologise briefly, say what you have done and what the stop-gap is, say honestly when the technician can come, and when you will write next. Do not mention amounts."
+    unsettled:
+      - "A weekend call-out has extra cost. Property Management decides, not the agent."
+
+  - id: building_emergency
+    name: "Building emergency"
+    description: "Leak, no heating or hot water for the whole building, no water, power cut, stuck lift or broken house door."
+    signals: [water from the ceiling, leak, flooding, no water, power cut, lift stuck, house door broken, heating for the whole building, neighbours also, notice in the staircase, Wasserschaden, Rohrbruch, Stromausfall, Aufzug, Haustür, Hinweis im Treppenhaus, perdita d'acqua, fuite, fuga de agua]
+    scope: multi_unit
+    team: property_management
+    notify_teams: [guest_comms, maintenance, guest_experience, field_ops]
+    default_priority: urgent
+    agent_may_resolve: false
+    steps:
+      - "Ask first whether anyone is in danger. If yes the guest calls 112 and a person calls the Property Management lead on duty."
+      - "Within a few minutes work out whether it is the building (neighbours affected, water from the ceiling, lift, house door) or only this flat. Only this flat goes the normal repair way."
+      - "Open a case and send the guest a first message within 5 minutes saying what happens next."
+      - "Help the guest where possible, call the emergency line of the building management, log every call, and update the guest at least every 30 minutes."
+      - "No answer or no plan within 15 minutes: call again. No plan within 60 minutes: the Property Management lead decides about spending or a move."
+      - "At the end of the night shift mark the case as solved, contained or open and hand it over. In the morning the local team confirms it owns the case."
+      - "Link every affected reservation and flat to one parent case."
+    escalate_when:
+      - "Always: hand over to a person at once."
+    closes_when: "The building problem is fixed, every affected guest has been told, and the local team confirms."
+    guest_message: "Say what is known, what is being done, and when you will write next (at least every 30 minutes). If the heating of a whole building is out at night, say honestly that no fix is expected before the morning."
+    unsettled:
+      - "The contact details of the building management are often missing. This process is new and some limits are not set yet."
+
+  - id: dirty_or_damaged
+    name: "Flat not clean or damaged on arrival"
+    description: "Guest arrives and the flat is dirty, linen or towels are missing, or something is damaged."
+    signals: [dirty, not clean, trash, beds not made, towels, hair, stain, damaged, schmutzig, nicht sauber, Müll, Betten nicht gemacht, Handtücher, sporco, sale, sucio]
+    scope: reservation
+    team: cleaning
+    notify_teams: [guest_comms, guest_experience, property_management]
+    default_priority: high
+    agent_may_resolve: false
+    steps:
+      - "Apologise and ask for photos."
+      - "Tell the cleaning partner and open a case."
+      - "The cleaning partner decides which of three cases it is: it can be cleaned quickly; it cannot but a move is possible; or neither."
+      - "Quick clean: tell the guest the time the flat is ready, offer to leave the luggage, and give a cafe tip."
+      - "Move possible: offer the closest flat, the same building first. If the guest says no, the booking is cancelled with a full refund."
+      - "Neither: the booking is cancelled with a full refund and the case goes to Guest Experience."
+      - "Check whether a cleaning was closed although items were missing (cleaner's checklist)."
+    escalate_when:
+      - "The guest has already arrived and has a child, luggage or no other place to go."
+      - "Several items are wrong at once (beds, towels, trash, broken appliance)."
+    closes_when: "The flat is fixed or the guest moved, and the guest confirms."
+    guest_message: "Apologise, say a time when the flat will be ready, say luggage can be left, and never ask the guest to wait without telling them until when."
+    unsettled:
+      - "The guest may arrive after the cleaner has left. Plan for that."
+
+  - id: relocation
+    name: "Guest has to move to another flat"
+    description: "The flat is unusable or double-booked and the guest has to move."
+    signals: [move to another apartment, another flat, double booking, cannot stay, we will not stay, relocation, umziehen, andere Wohnung, Doppelbuchung, trasferirci, changer d'appartement, cambiar de apartamento]
+    scope: reservation
+    team: central_ops
+    notify_teams: [guest_comms, guest_experience, property_management, cleaning]
+    default_priority: high
+    agent_may_resolve: false
+    steps:
+      - "Check that a move is really needed. If the problem can be fixed within 1 to 3 hours and the flat is usable, the guest stays."
+      - "Look for a replacement in this order: same building and same type, same building and equal or better, nearby and the same category, anywhere in the city. It must fit the same number of guests and beds."
+      - "Hold the replacement before saying anything to the guest."
+      - "Give the guest one option, an honest apology, any downgrade said clearly, and the question whether they are happy to move."
+      - "If yes: the booking is moved, new check-in details are sent by hand, and Central Ops makes sure the cleanings of both flats are right. The empty flat is blocked and Property Management is told. If no: the booking is cancelled and refunded."
+      - "Close only when the guest confirms. No answer is not a yes."
+    escalate_when:
+      - "No flat is free (the guest may cancel the unused nights for free; Guest Experience decides)."
+      - "A group would be split across two flats."
+      - "Arrival is within 48 hours and the booking would be cancelled (platform penalties)."
+    closes_when: "The guest has confirmed the new flat and has the new check-in details, or the booking is cancelled and refunded."
+    guest_message: "Offer one option clearly, apologise, say any downgrade, and ask for a yes or no. Do not say a move is done before the replacement is held."
+    unsettled:
+      - "Arbio's own pages disagree on how long the empty flat stays blocked, and on whether Guest Communication may start a move before Guest Experience agrees."
+
+  - id: mould_or_health_hazard
+    name: "Mould or other health hazard in the flat"
+    description: "Visible mould, damp, pests-like smell or other conditions the guest says harm their health."
+    signals: [mould, mold, damp, black spots, asthma, allergy, cough, Schimmel, feucht, Asthma, muffa, moisissure, moho]
+    scope: unit
+    team: property_management
+    notify_teams: [guest_comms, guest_experience, maintenance]
+    default_priority: high
+    agent_may_resolve: false
+    steps:
+      - "Ask for photos and for the rooms affected. Note any health concern without giving advice."
+      - "Do not blame the guest (for example for not airing). The guest's account is recorded as stated."
+      - "Create a repair or inspection job and tell Property Management; the owner is asked only by Property Management."
+      - "Offer a move to another flat if the guest does not want to stay; a move must be offered when the flat is not usable."
+      - "Tell the guest by when they will hear back (they may be out for the day)."
+    escalate_when:
+      - "A guest, especially a child, has breathing problems or any health issue: tell the guest to call 112 if it is an emergency, and hand over to a person."
+      - "The guest says they will not stay another night."
+      - "More affected places are found."
+    closes_when: "The flat is inspected and fixed or the guest has been moved, and the guest has been told."
+    guest_message: "Take it seriously, say what you are arranging (inspection, option to move), and say a time by which they will hear from you. Give no medical advice."
+    unsettled:
+      - "Owners may deny responsibility. Property Management handles that; never relay it to the guest."
+
+  - id: pests
+    name: "Pests in the flat"
+    description: "Guest reports bed bugs, cockroaches or other pests."
+    signals: [bed bugs, bites, bugs, cockroaches, mice, pests, Bettwanzen, Bisse, Ungeziefer, Kakerlaken, cimici, punaises de lit, chinches]
+    scope: unit
+    team: property_management
+    notify_teams: [maintenance, guest_comms, guest_experience, cleaning, central_ops]
+    default_priority: urgent
+    agent_may_resolve: false
+    steps:
+      - "Ask for photos. Do not argue about whether it is pests."
+      - "Hand over to a person at once. Do not offer a move, a refund or any terms; a person decides."
+      - "Tell Property Management and Central Ops so a person can decide about the unit."
+      - "Pest control: a treatment needs two visits, 14 days apart (from the technician's description in the people data)."
+      - "If the guest has already left, record it. Only Property Management talks to the owner."
+    escalate_when:
+      - "Always: hand over to a person at once."
+    closes_when: "The unit is treated and released by Property Management, the guest has been told, and compensation (if any) was decided by a person."
+    guest_message: "Apologise, say a person is taking over now, and say when the guest will hear next. Do not discuss money."
+    unsettled:
+      - "No written Arbio process for pests (HOW_WE_WORK.md). Assumption, ask mentors: every step except the two-visit treatment fact is an assumption."
+      - "Whether to offer a move or a refund, and whether the unit is blocked for guests arriving soon after, is a person's decision."
+
+  - id: noise_or_house_rules
+    name: "Noise or house-rule complaint"
+    description: "Building management or neighbours complain about noise, parties or rule breaches by a guest."
+    signals: [noise, loud music, police, neighbours complained, party, terrace, Lärm, laute Musik, Polizei, Nachbarn, rumore, bruit, ruido]
+    scope: reservation
+    team: property_management
+    notify_teams: [guest_comms, guest_experience]
+    default_priority: medium
+    agent_may_resolve: false
+    steps:
+      - "Property Management gets the complaint from the building management and keeps the owner informed; the agent never writes to the owner or the building management."
+      - "Guest Communication talks to the guest calmly, states the house rules and does not accuse."
+      - "Record what the guest says and the times; repeat complaints are noted on the case."
+      - "After check-out, a cleaner's report of damage or smoking is added to the same case."
+      - "The statement to the building management is written by Property Management."
+    escalate_when:
+      - "Police were involved or the complaint is a repeat."
+      - "Damage or a further complaint is reported."
+    closes_when: "The guest has been spoken to, the statement has gone out, and any damage is handled by a person."
+    guest_message: "Be calm and neutral. Point to the house rules. Do not threaten fees or charges."
+    unsettled:
+      - "No written Arbio process for noise complaints (HOW_WE_WORK.md). Assumption, ask mentors: all steps here are assumptions; only the people involved (Property Management, building management, owner) come from the data and situation S10."
+
+  - id: pet_request
+    name: "Pets"
+    description: "Guest asks whether a pet is allowed or has brought one."
+    signals: [dog, pet, cat, pets allowed, Hund, Haustier, Katze, kleiner Hund, cane, animale, chien, perro]
+    scope: reservation
+    team: guest_comms
+    notify_teams: [property_management]
+    default_priority: low
+    agent_may_resolve: false
+    steps:
+      - "Check the unit's allowed number of pets and the house rules in the unit data; a platform page saying \"pets on request\" is not a yes."
+      - "If the data says no pets, tell the guest honestly. Never offer or mention cancellation or refund terms; if the guest asks, say a colleague will decide."
+      - "If it may be possible, Property Management decides, because the building rules apply."
+      - "Answer the same day."
+    escalate_when:
+      - "The guest asks about cancellation or a refund (a person decides)."
+      - "The building management has complained about a dog."
+    closes_when: "The guest has a clear yes or no and knows the next step."
+    guest_message: "Say whether the data allows pets, say if a colleague must confirm, and when you will write again."
+    unsettled:
+      - "No written Arbio process for pets (HOW_WE_WORK.md). Assumption, ask mentors: all steps here are assumptions; the pet limits come from the unit data."
+
+  - id: compensation_request
+    name: "Compensation, refund or old promise"
+    description: "Guest asks for money back, a refund, compensation or says a promise was not kept."
+    signals: [refund, compensation, money back, expect you to pay, hotel, review, promised, Entschädigung, Erstattung, Geld zurück, versprochen, Bewertung, rimborso, remboursement, reembolso]
+    scope: reservation
+    team: guest_experience
+    notify_teams: [guest_comms, finops]
+    default_priority: medium
+    agent_may_resolve: false
+    steps:
+      - "Never state, promise or hint at an amount. Acknowledge, say a person decides, and say when the guest will hear back."
+      - "Check the ticket history for earlier promises. A promised callback that never happened is the first thing to fix, with an apology."
+      - "Guest Communication decides within set limits; above them Guest Experience; very large cases need senior people and Finance."
+      - "A threat of a bad review does not change the amount."
+      - "Guest-booked hotels or other costs are noted with the receipt; they are not accepted or rejected by the agent."
+    escalate_when:
+      - "Always: hand over to a person."
+      - "A deadline (review window, platform dispute) is close."
+    closes_when: "The guest has been told the decision by a person, and any payout is done."
+    guest_message: "Apologise, say a colleague will decide, give a time when the guest will hear back, and never name a figure or a percentage."
+    unsettled:
+      - "Compensation limits are set by Arbio and are not in the data."
+
+  - id: checkin_instructions
+    name: "How do we get in"
+    description: "Guest asks how to get the keys or enter the flat before arrival."
+    signals: [how do we get the keys, how do I get in, arrive, check-in message, key, door code, Schlüssel, Einchecken, Zugang, wie komme ich rein, chiavi, clés, llaves]
+    scope: reservation
+    team: guest_comms
+    default_priority: low
+    agent_may_resolve: true
+    steps:
+      - "Answer from the unit's check-in steps and tell the guest which steps apply (gate, house door, apartment door)."
+      - "Do not state codes before the system has issued them; say the check-in message with the code is sent on the day. If it should have been sent already, hand over."
+      - "Mention the arrival time constraints from the reservation (self check-in, key box, time of day)."
+      - "If the stay is booked by hand or moved, the automatic check-in message may not have been sent: check and hand over."
+    escalate_when:
+      - "The check-in message was not sent or the booking was changed by hand."
+      - "The guest arrives within hours and has no code."
+    closes_when: "The guest has the steps and knows when the code arrives."
+    guest_message: "Give the steps in the guest's language and say when the code message arrives."
+
+  - id: local_tip
+    name: "Local tip"
+    description: "Guest asks for opening hours, restaurants, transport or things to do."
+    signals: [restaurant, supermarket, open on Sunday, pharmacy, taxi, airport, things to do, geöffnet, Sonntag, Apotheke, Flughafen, Tipp, farmacia, restaurant]
+    scope: reservation
+    team: guest_comms
+    default_priority: low
+    agent_may_resolve: true
+    steps:
+      - "Use the knowledge entries and the unit's nearby data first; use web search only when they do not hold the answer."
+      - "Cite the source and tell the guest to check the opening hours."
+    escalate_when:
+      - "The question is about health or safety (use the health case)."
+    closes_when: "The guest has the tip."
+    guest_message: "Give one or two concrete options with sources and remind the guest to check the opening hours."
+    allow_web_search: true
+
+  - id: health_minor
+    name: "Minor health need"
+    description: "Guest has a minor health problem and needs the nearest pharmacy or similar. Not an emergency."
+    signals: [headache, pharmacy, cold, runny nose, medicine, Kopfschmerzen, Apotheke, Medikamente, mal di testa, farmacia, mal de tête, pharmacie, dolor de cabeza]
+    scope: reservation
+    team: guest_comms
+    default_priority: medium
+    agent_may_resolve: false
+    steps:
+      - "Give no medical advice and no diagnosis."
+      - "Find the nearest pharmacy (a Sunday and holiday emergency pharmacy where relevant) with a source, and remind the guest to check opening hours."
+      - "If anything sounds serious or the guest says it is, treat it as an emergency (112, hand over)."
+      - "Keep health details out of the ticket."
+    escalate_when:
+      - "Anything sounds serious, or the guest is a child or elderly."
+    closes_when: "The guest has the information and has not asked for more."
+    guest_message: "Be kind and brief. Share the pharmacy with its source, say to check opening hours, and say a colleague is available if it gets worse."
+    allow_web_search: true
+
+emergency:
+  guest_message:
+    en: "If this is an emergency, please call 112 now. I can't give medical advice. A colleague has been alerted and will write to you here right away."
+    de: "Wenn es ein Notfall ist, ruf bitte sofort die 112 an. Ich kann keine medizinische Beratung geben. Ein Kollege wurde informiert und meldet sich gleich hier bei dir."
+    it: "Se è un'emergenza, chiama subito il 112. Non posso dare consigli medici. Un collega è stato avvisato e ti scriverà qui a breve."
+    fr: "S'il s'agit d'une urgence, appelez immédiatement le 112. Je ne peux pas donner de conseils médicaux. Un collègue a été prévenu et vous écrira ici très bientôt."
+    es: "Si es una emergencia, llama ahora al 112. No puedo dar consejos médicos. Un compañero ha sido avisado y te escribirá aquí enseguida."
+
+unit_closure:
+  guest_options:
+    - "A colleague will contact you with the options available for your stay."

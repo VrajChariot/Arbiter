@@ -1,0 +1,129 @@
+"""Loads the Arbio mock data pack (BE/data/arbio) and upserts the directory tables.
+
+Field mapping is documented in the repo README under "Data mapping".
+"""
+
+import json
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.adapters.db.models import Guest, Reservation, Unit
+
+Record = dict[str, Any]
+
+
+@dataclass
+class ArbioDataset:
+    snapshot_at: str
+    units: list[Record]
+    properties: list[Record]  # city, property and building layers
+    reservations: list[Record]
+    people: list[Record]
+    situations: list[Record] = field(default_factory=list)
+
+
+def _load(directory: Path, name: str) -> Any:
+    return json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def load_arbio(directory: str | Path) -> ArbioDataset:
+    d = Path(directory)
+    return ArbioDataset(
+        snapshot_at=_load(d, "_meta")["snapshotAt"],
+        units=_load(d, "units"),
+        properties=_load(d, "properties"),
+        reservations=_load(d, "reservations"),
+        people=_load(d, "people"),
+        situations=_load(d, "situations"),
+    )
+
+
+def _layers(unit: Record, by_pms: dict[str, Record]) -> dict[str, Record | None]:
+    """Walks unit -> building -> property -> city through pmsId / parent."""
+    building = by_pms.get(unit["parent"])
+    prop = by_pms.get(building["parent"]) if building else None
+    city = by_pms.get(prop["parent"]) if prop else None
+    return {"unit": unit, "building": building, "property": prop, "city": city}
+
+
+def map_unit(unit: Record, by_pms: dict[str, Record]) -> Record:
+    layers = _layers(unit, by_pms)
+    prop, building, city = layers["property"], layers["building"], layers["city"]
+    address = None
+    for layer in (unit, building, prop):  # a unit's own value wins over inherited ones
+        a = ((layer or {}).get("profile") or {}).get("address")
+        if a and a.get("fullAddress"):
+            address = a["fullAddress"]
+            break
+    return {
+        "id": unit["resourceId"],
+        "name": unit["profile"]["name"],
+        "address": address,
+        "city": (city or {}).get("city"),
+        "building": (building or {}).get("idReference"),
+        "access_notes": (unit.get("operationalInfo") or {}).get("notes"),
+        "raw": layers,
+    }
+
+
+def map_reservation(res: Record) -> tuple[Record, Record]:
+    g = res["guest"]
+    guest_id = f"{res['resourceId']}-guest"
+    guest = {
+        "id": guest_id,
+        "name": g.get("fullName") or f"{g.get('firstName', '')} {g.get('lastName', '')}".strip(),
+        "email": g.get("email"),
+        "phone": g.get("phone"),
+        "language": g.get("preferredLanguage") or "en",
+        "emergency_contact": None,
+        "raw": g,
+    }
+    reservation = {
+        "id": res["resourceId"],
+        "unit_id": res["unitResourceId"],
+        "guest_id": guest_id,
+        "check_in": date.fromisoformat(res["arrivalDate"]),
+        "check_out": date.fromisoformat(res["departureDate"]),
+        "status": res["lifecycleState"],
+        "raw": res,
+    }
+    return guest, reservation
+
+
+async def _upsert(db: AsyncSession, model: Any, rows: list[Record]) -> None:
+    if not rows:
+        return
+    stmt = insert(model).values(rows)
+    updates = {c: stmt.excluded[c] for c in rows[0] if c != "id"}
+    await db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=updates))
+
+
+async def import_arbio(db: AsyncSession, ds: ArbioDataset) -> dict[str, Any]:
+    """Upserts by id. Reservations whose unit is unknown are skipped and reported as orphans."""
+    by_pms = {p["pmsId"]: p for p in ds.properties}
+    units = [map_unit(u, by_pms) for u in ds.units]
+    unit_ids = {u["id"] for u in units}
+    guests: list[Record] = []
+    reservations: list[Record] = []
+    orphans: list[str] = []
+    for res in ds.reservations:
+        if res["unitResourceId"] not in unit_ids:
+            orphans.append(res["resourceId"])
+            continue
+        guest, reservation = map_reservation(res)
+        guests.append(guest)
+        reservations.append(reservation)
+    await _upsert(db, Unit, units)
+    await _upsert(db, Guest, guests)
+    await _upsert(db, Reservation, reservations)
+    return {
+        "units": len(units),
+        "guests": len(guests),
+        "reservations": len(reservations),
+        "orphans": orphans,
+    }
