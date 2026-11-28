@@ -153,3 +153,26 @@ Pure, no IO, no LLM, covered by `tests/domain` (93 tests in the suite).
 ### Not built yet (next)
 - C.4 data import of people, jobs, locks, knowledge, emails and conversations; resolving a technician's `assignee_ref` from the people table.
 - Conversations and the thin agent (3.1 to 3.3), event ingestion (C.5), scheduler (C.6), replay (C.7), unit holds (C.9), board and drawer UI (C.8).
+
+## 8. What to test for section 7 (smoke script, case engine, persistence)
+
+Nothing in section 7 has a UI or an API route yet, so there is no browser check. It is all commands. Everything below needs Postgres running (`docker compose up -d`) and `BE/.env` filled in (the smoke script needs your three API keys).
+
+| # | Run (from `BE/`) | Expect |
+|---|---|---|
+| 1 | `uv run alembic upgrade head` | Runs `0001_initial` then `0002_cases_and_tasks` (skip if already at head) |
+| 2 | `uv run alembic check` | `No new upgrade operations detected.` |
+| 3 | `uv run python -m app.cli smoke` | Four lines, all `OK`: gemini (three models), decision-1 (five `=` marks, no `!=`), tavily (3 results), gradium (token issued). Exit code 0 |
+| 4 | `uv run python -m app.cli smoke` with `TAVILY_API_KEY=` emptied in `BE/.env` | That line says `FAIL`, the others stay `OK`, exit code 1 (restore the key after) |
+| 5 | `uv run ruff check && uv run pyrefly check` | Both clean |
+| 6 | `uv run pytest -q` | 106 passed |
+| 7 | `uv run pytest tests/domain -q` | 70 passed, no database used (the pure case engine) |
+| 8 | `uv run pytest tests/adapters/test_ticket_store.py -v` | 13 passed: the S01 story (update not duplicate, technician note, fix, guest told, close proposed), reopen, building parent |
+| 9 | Optional: `psql` into `arbiter_test` is wiped by tests; for the dev DB run `docker compose exec postgres psql -U arbiter -d arbiter -c '\dt'` | Tables `tickets`, `tasks`, `ticket_events`, `ticket_reservations`, `ticket_units` exist (empty: nothing writes to them outside tests yet) |
+
+Things worth a manual read, because tests cannot judge them:
+- `BE/playbook/playbook.yaml`: whether the 22 case types, the `response_minutes` and the guardrails match how Arbio really works. The assumption cases (pests, noise, pets) are marked in `unsettled`.
+- `BE/app/domain/reconcile.py` rule 11 (a building-wide problem links open cases of the same owning team in the affected units as children) is my own choice, not from the docs.
+- The "guest waiting without a time" check (`domain/checks.py`) is an EN/DE keyword heuristic: try a few of your own sentences through `promises_wait_without_time` if you care about its limits.
+
+Expected to be unchanged: the browser checks in section 3 still apply (login, guest link, playbook endpoint); the only UI change since then is that input fields are visible on cards.
