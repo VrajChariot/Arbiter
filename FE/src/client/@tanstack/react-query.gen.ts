@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listTickets, login, logout, me, type Options, sendGuestMessage } from '../sdk.gen';
-import type { GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListTicketsData, ListTicketsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse } from '../types.gen';
+import { getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listNotifications, listTickets, login, logout, me, type Options, readNotification, sendGuestMessage } from '../sdk.gen';
+import type { GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListTicketsData, ListTicketsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse } from '../types.gen';
 
 /**
  * Login
@@ -248,6 +248,41 @@ export const getTicketOptions = (options: Options<GetTicketData>) => queryOption
     },
     queryKey: getTicketQueryKey(options)
 });
+
+export const listNotificationsQueryKey = (options?: Options<ListNotificationsData>) => createQueryKey('listNotifications', options);
+
+/**
+ * List Notifications
+ */
+export const listNotificationsOptions = (options?: Options<ListNotificationsData>) => queryOptions<ListNotificationsResponse, DefaultError, ListNotificationsResponse, ReturnType<typeof listNotificationsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listNotifications({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listNotificationsQueryKey(options)
+});
+
+/**
+ * Read Notification
+ */
+export const readNotificationMutation = (options?: Partial<Options<ReadNotificationData>>): UseMutationOptions<ReadNotificationResponse, ReadNotificationError, Options<ReadNotificationData>> => {
+    const mutationOptions: UseMutationOptions<ReadNotificationResponse, ReadNotificationError, Options<ReadNotificationData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await readNotification({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const healthQueryKey = (options?: Options<HealthData>) => createQueryKey('health', options);
 

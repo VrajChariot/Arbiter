@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Bell } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { logout } from '@/client/sdk.gen'
+import { listNotifications, logout, readNotification } from '@/client/sdk.gen'
 import { healthOptions } from '@/client/@tanstack/react-query.gen'
-import type { StaffMe } from '@/client/types.gen'
+import type { NotificationView, StaffMe } from '@/client/types.gen'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
+import { exactTime, relativeTime } from '@/features/board/format'
 import { ticketKeys } from '@/features/board/queries'
 import { t } from '@/lib/i18n'
 import { useLiveEvents } from '@/lib/live'
@@ -14,6 +16,7 @@ import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 const RECONNECT_GRACE_MS = 3000
+const notificationKeys = ['staff', 'notifications'] as const
 
 function HealthDot() {
   const { isSuccess } = useQuery({ ...healthOptions(), refetchInterval: 15_000, retry: false })
@@ -47,20 +50,158 @@ function ReconnectBanner({ connected }: { connected: boolean }) {
   )
 }
 
+function EmergencyBanner({
+  item,
+  onOpen,
+}: {
+  item: NotificationView
+  onOpen: (item: NotificationView) => void
+}) {
+  return (
+    <div
+      role="alert"
+      className="t-sans-14 flex flex-wrap items-center justify-center gap-3 bg-danger px-4 py-2.5 text-center text-danger-foreground"
+    >
+      <span className="font-medium">{item.title}.</span>
+      <button
+        type="button"
+        onClick={() => onOpen(item)}
+        className="t-mono-12uc underline underline-offset-2"
+      >
+        {t('en', 'emergency.open')}
+      </button>
+    </div>
+  )
+}
+
+function NotificationBell({
+  items,
+  onSelect,
+}: {
+  items: NotificationView[]
+  onSelect: (item: NotificationView) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const unread = items.filter((n) => !n.read_at).length
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    const onPointer = (event: MouseEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onPointer)
+    }
+  }, [open])
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <Button
+        variant="secondary"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={t('en', 'notifications.label')}
+        aria-expanded={open}
+        className="relative px-3"
+      >
+        <Bell aria-hidden className="size-4" />
+        {unread > 0 && (
+          <span className="t-mono-12uc ml-1.5 inline-flex min-w-5 items-center justify-center rounded-md bg-primary px-1 py-0.5 text-primary-foreground">
+            {unread}
+          </span>
+        )}
+      </Button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label={t('en', 'notifications.label')}
+          className="absolute right-0 z-50 mt-2 max-h-96 w-80 overflow-y-auto rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+        >
+          {items.length === 0 ? (
+            <p className="t-sans-14 p-3 text-foreground/70">{t('en', 'notifications.empty')}</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {items.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false)
+                      onSelect(item)
+                    }}
+                    className={cn(
+                      'flex w-full flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-card',
+                      !item.read_at && 'bg-card',
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="t-sans-14 flex items-center gap-2 font-medium">
+                        {!item.read_at && (
+                          <span aria-hidden className="size-2 shrink-0 rounded-full bg-destructive" />
+                        )}
+                        {item.title}
+                      </span>
+                      <span
+                        title={exactTime(item.created_at, 'en')}
+                        className="t-mono-12uc shrink-0 text-foreground/70"
+                      >
+                        {relativeTime(item.created_at, 'en')}
+                      </span>
+                    </div>
+                    <span className="t-sans-12 line-clamp-2 text-foreground/70">{item.body}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toggle } = useTheme()
+  const notifications = useQuery({
+    queryKey: notificationKeys,
+    queryFn: async () => (await listNotifications({ throwOnError: true })).data,
+    retry: false,
+  })
   const refreshTickets = () => void queryClient.invalidateQueries({ queryKey: ticketKeys.all })
+  const refreshNotifications = () => void queryClient.invalidateQueries({ queryKey: notificationKeys })
   const { connected } = useLiveEvents(
     'staff',
     (event) => {
       if (event.type === 'ticket') refreshTickets()
+      if (event.type === 'notification') refreshNotifications()
     },
     undefined,
-    refreshTickets,
+    () => {
+      refreshTickets()
+      refreshNotifications()
+    },
   )
   const [leaving, setLeaving] = useState(false)
+
+  const openNotification = async (item: NotificationView) => {
+    if (!item.read_at) {
+      try {
+        await readNotification({ path: { notification_id: item.id }, throwOnError: true })
+        refreshNotifications()
+      } catch {
+        // Navigation still proceeds even if marking read fails transiently.
+      }
+    }
+    if (item.link) navigate(item.link)
+  }
 
   const signOut = async () => {
     setLeaving(true)
@@ -79,6 +220,9 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
     { to: '/board', label: t('en', 'nav.board'), show: true },
     { to: '/manager', label: t('en', 'nav.manager'), show: me.role === 'manager' },
   ].filter((tab) => tab.show)
+
+  const items = notifications.data ?? []
+  const unreadEmergency = items.find((n) => n.kind === 'emergency' && !n.read_at)
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -109,12 +253,13 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
             ))}
           </ul>
         </nav>
-        <div className="ml-auto flex items-center gap-4">
+        <div className="ml-auto flex items-center gap-3 sm:gap-4">
           <HealthDot />
           <span className="t-sans-14 hidden sm:block">
             {me.name}
             <span className="t-sans-12uc ml-2 text-foreground/70">{me.role}</span>
           </span>
+          <NotificationBell items={items} onSelect={(item) => void openNotification(item)} />
           <Button variant="secondary" onClick={toggle} aria-label={t('en', 'theme.toggle')}>
             ◐
           </Button>
@@ -123,6 +268,9 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
           </Button>
         </div>
       </header>
+      {unreadEmergency && (
+        <EmergencyBanner item={unreadEmergency} onOpen={(item) => void openNotification(item)} />
+      )}
       <ReconnectBanner connected={connected} />
       <main className="container-page flex-1 py-6">{children}</main>
     </div>

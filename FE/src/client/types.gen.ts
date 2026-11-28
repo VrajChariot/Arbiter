@@ -143,6 +143,46 @@ export type EventView = {
 };
 
 /**
+ * GuestCaseSummary
+ *
+ * Guest-safe view of a case (`UX_GUIDELINES.md` §6.2): never team ids, priority, or tokens.
+ */
+export type GuestCaseSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * What
+     */
+    what: string;
+    /**
+     * Next Step
+     */
+    next_step: string;
+    /**
+     * Status
+     */
+    status: 'open' | 'in_progress' | 'waiting' | 'resolved';
+    /**
+     * Anchor Message Id
+     */
+    anchor_message_id?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Update Count
+     */
+    update_count?: number;
+};
+
+/**
  * GuestConversation
  */
 export type GuestConversation = {
@@ -154,6 +194,10 @@ export type GuestConversation = {
      * Messages
      */
     messages: Array<ChatMessage>;
+    /**
+     * Cases
+     */
+    cases?: Array<GuestCaseSummary>;
     reservation: ReservationInfo;
 };
 
@@ -215,6 +259,26 @@ export type HttpValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * HandoffCard
+ *
+ * One-line context so the specialist taking over never re-asks the guest (plan 4.3).
+ */
+export type HandoffCard = {
+    /**
+     * Problem
+     */
+    problem: string;
+    /**
+     * Tried
+     */
+    tried: string;
+    /**
+     * Recommendation
+     */
+    recommendation: string;
 };
 
 /**
@@ -282,6 +346,48 @@ export type LoginResult = {
  * MessageRole
  */
 export type MessageRole = 'guest' | 'agent' | 'human';
+
+/**
+ * NotificationView
+ */
+export type NotificationView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Link
+     */
+    link: string | null;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string | null;
+    /**
+     * Conversation Id
+     */
+    conversation_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Read At
+     */
+    read_at: string | null;
+};
 
 /**
  * Playbook
@@ -368,6 +474,10 @@ export type SendMessageBody = {
 export type SendMessageResult = {
     message: ChatMessage;
     reply: ChatMessage | null;
+    /**
+     * Cases
+     */
+    cases?: Array<GuestCaseSummary>;
 };
 
 /**
@@ -530,6 +640,7 @@ export type TicketDetail = {
      * Resolution Note
      */
     resolution_note: string | null;
+    handoff_card?: HandoffCard | null;
     /**
      * Tasks
      */
@@ -544,7 +655,7 @@ export type TicketDetail = {
 /**
  * TicketEventKind
  */
-export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn';
+export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn' | 'handoff';
 
 /**
  * TicketStatus
@@ -868,6 +979,54 @@ export type GetTicketResponses = {
 };
 
 export type GetTicketResponse = GetTicketResponses[keyof GetTicketResponses];
+
+export type ListNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications';
+};
+
+export type ListNotificationsResponses = {
+    /**
+     * Response Listnotifications
+     *
+     * Successful Response
+     */
+    200: Array<NotificationView>;
+};
+
+export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
+
+export type ReadNotificationData = {
+    body?: never;
+    path: {
+        /**
+         * Notification Id
+         */
+        notification_id: string;
+    };
+    query?: never;
+    url: '/api/notifications/{notification_id}/read';
+};
+
+export type ReadNotificationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReadNotificationError = ReadNotificationErrors[keyof ReadNotificationErrors];
+
+export type ReadNotificationResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationView;
+};
+
+export type ReadNotificationResponse = ReadNotificationResponses[keyof ReadNotificationResponses];
 
 export type HealthData = {
     body?: never;

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { guestConversation, sendGuestMessage } from '@/client/sdk.gen'
-import type { ChatMessage } from '@/client/types.gen'
+import type { ChatMessage, GuestCaseSummary } from '@/client/types.gen'
 import { isUnauthorized } from '@/lib/api'
 import { browserLang, guestLang, t } from '@/lib/i18n'
 import { useLiveEvents } from '@/lib/live'
@@ -27,12 +27,17 @@ export function GuestPage() {
   const [revoked, setRevoked] = useState(false)
   // Socket pushes, optimistic guest bubbles, and failed sends. Merged with the fetched history in `items`.
   const [local, setLocal] = useState<ChatItem[]>([])
+  const [liveCases, setLiveCases] = useState<GuestCaseSummary[] | null>(null)
   const [inFlight, setInFlight] = useState(0)
   const [slow, setSlow] = useState(false)
 
   useLiveEvents(
     'guest',
     (event) => {
+      if (event.type === 'cases' && Array.isArray(event.cases)) {
+        setLiveCases(event.cases as GuestCaseSummary[])
+        return
+      }
       if (event.type !== 'message') return
       const incoming = event.message as ChatMessage
       setLocal((prev) =>
@@ -44,7 +49,10 @@ export function GuestPage() {
       )
     },
     () => setRevoked(true),
-    () => void queryClient.invalidateQueries({ queryKey: guestConversationKey }),
+    () => {
+      setLiveCases(null)
+      void queryClient.invalidateQueries({ queryKey: guestConversationKey })
+    },
   )
 
   useEffect(() => {
@@ -63,6 +71,7 @@ export function GuestPage() {
       setLocal((prev) =>
         mergeMessages(prev.filter((i) => i.id !== id), res.reply ? [res.message, res.reply] : [res.message]),
       )
+      if (res.cases) setLiveCases(res.cases)
     } catch (error) {
       if (isUnauthorized(error)) {
         setRevoked(true)
@@ -76,6 +85,7 @@ export function GuestPage() {
 
   const data = conversation.data
   const items = useMemo(() => mergeMessages(data?.messages ?? [], local), [data, local])
+  const cases = liveCases ?? data?.cases ?? []
 
   if (revoked || isUnauthorized(conversation.error)) return <InvalidLinkCard />
 
@@ -120,6 +130,7 @@ export function GuestPage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <MessageList
         items={shown}
+        cases={cases}
         lang={lang}
         typing={inFlight > 0}
         slow={slow && inFlight > 0}

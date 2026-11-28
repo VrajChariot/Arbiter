@@ -216,3 +216,9 @@
 
 @keyframes skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 .skeleton { animation: skeleton-pulse 1.2s ease-in-out infinite; }
+
+@keyframes lime-fade {
+  0% { background-color: var(--background-highlight); color: var(--text-static-dark); }
+  100% { background-color: var(--card); color: var(--text-default); }
+}
+.update-highlight { animation: lime-fade 1.5s var(--ease-out) 1; }

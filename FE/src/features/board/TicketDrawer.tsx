@@ -155,6 +155,25 @@ function TicketBody({ ticket, lang }: { ticket: TicketDetail; lang: Lang }) {
         )}
       </Section>
 
+      {ticket.handoff_card && (
+        <Section label={t(lang, 'drawer.handoff')}>
+          <dl className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5">
+            <div>
+              <dt className="t-sans-12uc text-foreground/70">{t(lang, 'drawer.handoff.problem')}</dt>
+              <dd>{ticket.handoff_card.problem}</dd>
+            </div>
+            <div>
+              <dt className="t-sans-12uc text-foreground/70">{t(lang, 'drawer.handoff.tried')}</dt>
+              <dd>{ticket.handoff_card.tried}</dd>
+            </div>
+            <div>
+              <dt className="t-sans-12uc text-foreground/70">{t(lang, 'drawer.handoff.recommendation')}</dt>
+              <dd>{ticket.handoff_card.recommendation}</dd>
+            </div>
+          </dl>
+        </Section>
+      )}
+
       {ticket.resolution_note && <Section label={t(lang, 'drawer.resolution')}>{ticket.resolution_note}</Section>}
 
       <Section label={t(lang, 'drawer.timeline')}>
