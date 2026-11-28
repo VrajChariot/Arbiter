@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, HTTPException, Request
 
 from app.adapters.db import chat_repo, ticket_views

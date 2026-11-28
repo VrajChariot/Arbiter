@@ -55,7 +55,6 @@ def test_staff_derived_from_people():
     assert "Olena Shevchenko" not in users  # individual cleaners have no email
 
 
-
 async def test_people_jobs_devices_codes_emails_counts(db):
     ds = load_arbio("data/arbio")
     result = await import_arbio(db, ds)

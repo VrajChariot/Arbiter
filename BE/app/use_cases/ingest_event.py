@@ -295,9 +295,7 @@ async def ingest_event(
         await _lock_turn(db, event.reservation_id, event.unit_id)
 
     store = PostgresTicketStore(db)
-    candidates = await store.open_cases(
-        reservation_id=event.reservation_id, unit_id=event.unit_id
-    )
+    candidates = await store.open_cases(reservation_id=event.reservation_id, unit_id=event.unit_id)
     commands: list = []
     calls: list[_Call] = []
 

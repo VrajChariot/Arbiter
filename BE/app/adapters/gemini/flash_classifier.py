@@ -8,7 +8,7 @@ from app.ports.llm import LLM
 SYSTEM = (
     "You classify one message for a property-management back office. Answer every question "
     "using only the listed options. Return JSON {answers: {<key>: {value, confidence}}}; "
-    "confidence is 0..1. For yes/no questions value is \"true\" or \"false\"."
+    'confidence is 0..1. For yes/no questions value is "true" or "false".'
 )
 
 

@@ -104,7 +104,6 @@ class RecordingNotifier:
         self.delivered.extend(deliveries)
 
 
-
 class FakeClassifier:
     """Replays scripted `Classification`s in order; the last one repeats. Records questions."""
 

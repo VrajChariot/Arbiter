@@ -261,7 +261,6 @@ class UnitHold(Base):
     release_note: Mapped[str | None] = mapped_column(sa.Text)
 
 
-
 class Conversation(Base):
     """One guest conversation per reservation (the guest chat thread)."""
 

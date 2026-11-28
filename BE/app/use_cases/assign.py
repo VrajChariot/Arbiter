@@ -33,9 +33,7 @@ async def _field_user(db: AsyncSession, person: Person) -> User | None:
         ).scalar_one_or_none()
         if user is not None:
             return user
-    return (
-        await db.execute(sa.select(User).where(User.name == person.name))
-    ).scalar_one_or_none()
+    return (await db.execute(sa.select(User).where(User.name == person.name))).scalar_one_or_none()
 
 
 async def _candidates(db: AsyncSession, team: str, city: str) -> list[Person]:
