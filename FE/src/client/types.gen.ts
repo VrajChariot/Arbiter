@@ -5,6 +5,31 @@ export type ClientOptions = {
 };
 
 /**
+ * AdvanceIn
+ */
+export type AdvanceIn = {
+    /**
+     * Include Conditional
+     */
+    include_conditional?: boolean;
+};
+
+/**
+ * AdvanceOut
+ */
+export type AdvanceOut = {
+    fired: FiredOut | null;
+    /**
+     * Remaining
+     */
+    remaining: number;
+    /**
+     * Lines
+     */
+    lines: Array<string>;
+};
+
+/**
  * CaseType
  */
 export type CaseType = {
@@ -93,6 +118,16 @@ export type ChatMessage = {
 };
 
 /**
+ * ClockIn
+ */
+export type ClockIn = {
+    /**
+     * Now
+     */
+    now: string;
+};
+
+/**
  * ClosurePolicy
  */
 export type ClosurePolicy = {
@@ -145,6 +180,24 @@ export type EventView = {
     data: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * FiredOut
+ */
+export type FiredOut = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * By
+     */
+    by: string;
 };
 
 /**
@@ -560,6 +613,16 @@ export type StaffMe = {
      * Team
      */
     team?: string | null;
+};
+
+/**
+ * StateOut
+ */
+export type StateOut = {
+    /**
+     * Simulated Now
+     */
+    simulated_now: string | null;
 };
 
 /**
@@ -1364,6 +1427,77 @@ export type UnitAvailabilityResponses = {
 };
 
 export type UnitAvailabilityResponse = UnitAvailabilityResponses[keyof UnitAvailabilityResponses];
+
+export type DemoStateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/demo/state';
+};
+
+export type DemoStateResponses = {
+    /**
+     * Successful Response
+     */
+    200: StateOut;
+};
+
+export type DemoStateResponse = DemoStateResponses[keyof DemoStateResponses];
+
+export type DemoSetClockData = {
+    body: ClockIn;
+    path?: never;
+    query?: never;
+    url: '/api/demo/clock';
+};
+
+export type DemoSetClockErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DemoSetClockError = DemoSetClockErrors[keyof DemoSetClockErrors];
+
+export type DemoSetClockResponses = {
+    /**
+     * Successful Response
+     */
+    200: StateOut;
+};
+
+export type DemoSetClockResponse = DemoSetClockResponses[keyof DemoSetClockResponses];
+
+export type DemoAdvanceData = {
+    body: AdvanceIn;
+    path: {
+        /**
+         * Sid
+         */
+        sid: string;
+    };
+    query?: never;
+    url: '/api/demo/situations/{sid}/advance';
+};
+
+export type DemoAdvanceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DemoAdvanceError = DemoAdvanceErrors[keyof DemoAdvanceErrors];
+
+export type DemoAdvanceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdvanceOut;
+};
+
+export type DemoAdvanceResponse = DemoAdvanceResponses[keyof DemoAdvanceResponses];
 
 export type HealthData = {
     body?: never;

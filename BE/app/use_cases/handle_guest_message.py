@@ -26,11 +26,13 @@ from app.domain.enums import (
 )
 from app.domain.events import Analysis, EventKind, NormalizedEvent, PriorityOverride
 from app.domain.playbook import CaseType, Playbook
-from app.domain.reconcile import reconcile
+from app.domain.reconcile import Command, reconcile
 from app.domain.tasks import Case
 from app.ports.llm import LLM, LLMError, Tier
 from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
 from app.ports.web_lookup import WebLookup
+from app.use_cases.assign import assign_tasks
+from app.use_cases.holds import place_holds_for_case
 
 LLM_TIMEOUT_S = 30
 LOW_CONFIDENCE = 0.6
@@ -252,6 +254,15 @@ async def _turn(
     commands = reconcile(event, analysis, candidates, playbook, now)
     applied = await store.apply(commands, now, actor=EventActor.agent, created_by=CreatedBy.agent)
     ticket_ids = sorted(set(applied.created) | applied.touched, key=str)
+
+    hold_flags: list[Command] = []
+    for created_id in applied.created:
+        created_case = await store.get_case(created_id)
+        if created_case is not None:
+            hold_flags.extend(await place_holds_for_case(db, created_case, playbook, now))
+    if hold_flags:
+        await store.apply(hold_flags, now, actor=EventActor.agent, created_by=CreatedBy.agent)
+    await assign_tasks(db, ticket_ids, now=now)
 
     if handoff_reason is not None and not guard_blocked:
         if lock_to_human:

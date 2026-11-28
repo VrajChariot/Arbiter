@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetPlaybookData, GetPlaybookResponses, GetTicketData, GetTicketErrors, GetTicketResponses, GuestConversationData, GuestConversationResponses, GuestExchangeData, GuestExchangeErrors, GuestExchangeResponses, GuestLogoutData, GuestLogoutResponses, GuestMeData, GuestMeResponses, HealthData, HealthResponses, IssueGuestLinkData, IssueGuestLinkErrors, IssueGuestLinkResponses, ListNotificationsData, ListNotificationsResponses, ListTicketsData, ListTicketsResponses, ListUnitHoldsData, ListUnitHoldsErrors, ListUnitHoldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, PlaceUnitHoldData, PlaceUnitHoldErrors, PlaceUnitHoldResponses, ProposeHoldReleaseData, ProposeHoldReleaseErrors, ProposeHoldReleaseResponses, ReadNotificationData, ReadNotificationErrors, ReadNotificationResponses, ReleaseUnitHoldData, ReleaseUnitHoldErrors, ReleaseUnitHoldResponses, SendGuestMessageData, SendGuestMessageErrors, SendGuestMessageResponses, UnitAvailabilityData, UnitAvailabilityErrors, UnitAvailabilityResponses } from './types.gen';
+import type { DemoAdvanceData, DemoAdvanceErrors, DemoAdvanceResponses, DemoSetClockData, DemoSetClockErrors, DemoSetClockResponses, DemoStateData, DemoStateResponses, GetPlaybookData, GetPlaybookResponses, GetTicketData, GetTicketErrors, GetTicketResponses, GuestConversationData, GuestConversationResponses, GuestExchangeData, GuestExchangeErrors, GuestExchangeResponses, GuestLogoutData, GuestLogoutResponses, GuestMeData, GuestMeResponses, HealthData, HealthResponses, IssueGuestLinkData, IssueGuestLinkErrors, IssueGuestLinkResponses, ListNotificationsData, ListNotificationsResponses, ListTicketsData, ListTicketsResponses, ListUnitHoldsData, ListUnitHoldsErrors, ListUnitHoldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, PlaceUnitHoldData, PlaceUnitHoldErrors, PlaceUnitHoldResponses, ProposeHoldReleaseData, ProposeHoldReleaseErrors, ProposeHoldReleaseResponses, ReadNotificationData, ReadNotificationErrors, ReadNotificationResponses, ReleaseUnitHoldData, ReleaseUnitHoldErrors, ReleaseUnitHoldResponses, SendGuestMessageData, SendGuestMessageErrors, SendGuestMessageResponses, UnitAvailabilityData, UnitAvailabilityErrors, UnitAvailabilityResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -147,6 +147,35 @@ export const releaseUnitHold = <ThrowOnError extends boolean = false>(options: O
  * Unit Availability
  */
 export const unitAvailability = <ThrowOnError extends boolean = false>(options: Options<UnitAvailabilityData, ThrowOnError>): RequestResult<UnitAvailabilityResponses, UnitAvailabilityErrors, ThrowOnError> => (options.client ?? client).get<UnitAvailabilityResponses, UnitAvailabilityErrors, ThrowOnError>({ url: '/api/units/{unit_id}/availability', ...options });
+
+/**
+ * Demo State
+ */
+export const demoState = <ThrowOnError extends boolean = false>(options?: Options<DemoStateData, ThrowOnError>): RequestResult<DemoStateResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DemoStateResponses, unknown, ThrowOnError>({ url: '/api/demo/state', ...options });
+
+/**
+ * Set Clock
+ */
+export const demoSetClock = <ThrowOnError extends boolean = false>(options: Options<DemoSetClockData, ThrowOnError>): RequestResult<DemoSetClockResponses, DemoSetClockErrors, ThrowOnError> => (options.client ?? client).post<DemoSetClockResponses, DemoSetClockErrors, ThrowOnError>({
+    url: '/api/demo/clock',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Advance
+ */
+export const demoAdvance = <ThrowOnError extends boolean = false>(options: Options<DemoAdvanceData, ThrowOnError>): RequestResult<DemoAdvanceResponses, DemoAdvanceErrors, ThrowOnError> => (options.client ?? client).post<DemoAdvanceResponses, DemoAdvanceErrors, ThrowOnError>({
+    url: '/api/demo/situations/{sid}/advance',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Health

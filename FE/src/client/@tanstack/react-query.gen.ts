@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listNotifications, listTickets, listUnitHolds, login, logout, me, type Options, placeUnitHold, proposeHoldRelease, readNotification, releaseUnitHold, sendGuestMessage, unitAvailability } from '../sdk.gen';
-import type { GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListTicketsData, ListTicketsResponse, ListUnitHoldsData, ListUnitHoldsError, ListUnitHoldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, PlaceUnitHoldData, PlaceUnitHoldError, PlaceUnitHoldResponse, ProposeHoldReleaseData, ProposeHoldReleaseError, ProposeHoldReleaseResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, ReleaseUnitHoldData, ReleaseUnitHoldError, ReleaseUnitHoldResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse, UnitAvailabilityData, UnitAvailabilityError, UnitAvailabilityResponse } from '../types.gen';
+import { demoAdvance, demoSetClock, demoState, getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listNotifications, listTickets, listUnitHolds, login, logout, me, type Options, placeUnitHold, proposeHoldRelease, readNotification, releaseUnitHold, sendGuestMessage, unitAvailability } from '../sdk.gen';
+import type { DemoAdvanceData, DemoAdvanceError, DemoAdvanceResponse, DemoSetClockData, DemoSetClockError, DemoSetClockResponse, DemoStateData, DemoStateResponse, GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListTicketsData, ListTicketsResponse, ListUnitHoldsData, ListUnitHoldsError, ListUnitHoldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, PlaceUnitHoldData, PlaceUnitHoldError, PlaceUnitHoldResponse, ProposeHoldReleaseData, ProposeHoldReleaseError, ProposeHoldReleaseResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, ReleaseUnitHoldData, ReleaseUnitHoldError, ReleaseUnitHoldResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse, UnitAvailabilityData, UnitAvailabilityError, UnitAvailabilityResponse } from '../types.gen';
 
 /**
  * Login
@@ -370,6 +370,58 @@ export const unitAvailabilityOptions = (options: Options<UnitAvailabilityData>) 
     },
     queryKey: unitAvailabilityQueryKey(options)
 });
+
+export const demoStateQueryKey = (options?: Options<DemoStateData>) => createQueryKey('demoState', options);
+
+/**
+ * Demo State
+ */
+export const demoStateOptions = (options?: Options<DemoStateData>) => queryOptions<DemoStateResponse, DefaultError, DemoStateResponse, ReturnType<typeof demoStateQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await demoState({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: demoStateQueryKey(options)
+});
+
+/**
+ * Set Clock
+ */
+export const demoSetClockMutation = (options?: Partial<Options<DemoSetClockData>>): UseMutationOptions<DemoSetClockResponse, DemoSetClockError, Options<DemoSetClockData>> => {
+    const mutationOptions: UseMutationOptions<DemoSetClockResponse, DemoSetClockError, Options<DemoSetClockData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await demoSetClock({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Advance
+ */
+export const demoAdvanceMutation = (options?: Partial<Options<DemoAdvanceData>>): UseMutationOptions<DemoAdvanceResponse, DemoAdvanceError, Options<DemoAdvanceData>> => {
+    const mutationOptions: UseMutationOptions<DemoAdvanceResponse, DemoAdvanceError, Options<DemoAdvanceData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await demoAdvance({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const healthQueryKey = (options?: Options<HealthData>) => createQueryKey('health', options);
 

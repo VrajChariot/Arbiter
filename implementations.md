@@ -267,3 +267,31 @@ Four independent reviews (agent flow, case engine, auth and realtime, frontend) 
 - **Notifications (`app/ports/notifier.py`, `app/adapters/mail/notifier.py`, `app/api/notifications.py`, `StaffShell.tsx`):** `MailpitNotifier` stores `notifications`, pushes `{"type": "notification"}` on `user:{id}` after commit, and optionally sends SMTP mail to Mailpit. `StaffShell` adds the notification bell menu (`GET /api/notifications`, `POST /api/notifications/{id}/read`) and pins a `role="alert"` danger banner for unread emergencies.
 - **Guest inline case summary & external links (`app/domain/chat.py`, `MessageList.tsx`, `GuestPage.tsx`):** guest-safe `GuestCaseSummary` cards (`ARB-n`, friendly status, what, plain-language next step with no team IDs/priority/tokens) render under the anchored agent message, update in place with the 1.5 s lime highlight and 5 s `Updated` chip on updates and close proposals, and render URLs as clickable `hostname ↗` links.
 - **Tests:** 252 backend tests passing (`ruff`, `pyrefly`, `alembic check`, `pnpm lint`, `pnpm build` all clean).
+
+## 12. G3a Build #4 (scheduler, holds in the turn, replay, demo)
+
+### Built
+- **Turn hooks (`app/use_cases/handle_guest_message.py`):** after `store.apply`, each created case gets `place_holds_for_case` (hold flags applied through `store.apply`), then `assign_tasks(db, ticket_ids, now=now)`.
+- **Scheduler (`app/runtime/scheduler.py`):** `tick(db, *, playbook, llm, notifier, now)` runs `_check_case` (task overdue, task without owner, guest waiting without time, hold issues), chases field teams and managers on the `chase_step` schedule (15 min quiet; step 0 until 75 min; then `1 + (age-75)//60min`), escalates holds (`hold_escalated` step 0 to Property Management after 24 h without action, step 1 to managers 60 min later, no duplicates), and posts an urgent guest update through `agent/guard.py:reply_problem`. `run_scheduler` loops every `SCHEDULER_TICK_S` seconds; the loop starts only when the value is > 0 (tests set 0).
+- **Arrivals into a held unit:** a guest arriving within 7 days of a hold yields `relocate_arriving_guest` as a `TaskKind.info` task (there is no `execution` kind).
+- **Repeat wiring:** `repeat_of_closed_case` is raised from the closed-case lookup in the scheduler path.
+- **Scheduler case load fix:** `tick` now loads every open case through `PostgresTicketStore.all_open_cases()`. Before this it called `open_cases()` with no filter, which returns `[]` by design, so no case was checked or chased.
+- **Replay (`app/use_cases/replay.py`):** `Replayer` (`bootstrap`, `next_event`, `skip`, `fire`, `finish`), `load_situation`, `snapshot_at` (2026-11-28 10:00 Berlin). Bootstrap runs history guest messages through `handle_guest_message`; staff and automation rows are inserted directly. Conditional events (text starts with "If") fire only when listed in `--include-conditional`. Idempotent: a second bootstrap reports "already done".
+- **CLI:** `uv run python -m app.cli replay S01 [--step] [--until HH:MM] [--include-conditional HH:MM,...]`. Exits 2 without a Gemini key or for an unknown situation. It builds its own wiring, duplicating `main.py`.
+- **Demo API (`app/api/demo.py`, only when `DEMO_MODE=true`, manager only):** `POST /api/demo/situations/{id}/advance`, `POST /api/demo/clock`, `GET /api/demo/state`. `main.py` sets `app.state.clock = SimulatedClock(snapshot)` in demo mode and `app.state.demo`.
+- **FE:** `StaffShell` shows a `Simulated time: …` chip (DE and EN in `lib/i18n.ts`) polling `demoState` every 5 s; 404 hides it.
+
+### Decisions and deviations
+- `tick` takes no clock argument; `now` is passed directly.
+- Relocation tasks use `TaskKind.info`.
+- Field users come from `staff_from_people` (Technician → field user without password). `assign_tasks` needs them, so `seed-staff` must run before replay or assignment finds nobody.
+- Replay uses real LLM and classifier calls; it is not deterministic.
+
+### How to test
+- `cd BE && uv run pytest -q tests/use_cases/test_replay_s01.py tests/use_cases/test_hold_story.py tests/runtime/test_scheduler.py`
+- Replay on a clean database: create a DB, set `DATABASE_URL` to it, `uv run alembic upgrade head`, `uv run python -m app.cli import-arbio`, `uv run python -m app.cli seed-staff`, then `uv run python -m app.cli replay S01 --include-conditional 16:45`.
+- Real run (`arbiter_replay`, Gemini, 38 s): ARB-2 timeline 10:20 to 17:10. The 13:30 "back to you soon" reply raises `guest_waiting_without_time`; the 16:45 technician note and 17:10 relocation request chase and hand off as expected.
+
+### Limits / open
+- Partner notes attach to an open case only when the classifier category is `status_update`, `resolution_signal`, or `noise` (committed `reconcile.py` `_match`). A technician note classified as `new_issue` opens a new case, so S01 can end with two cases (ARB-2 heating, ARB-3 technician). Needs a decision on matching partner notes to the unit's single open case.
+- Shower-story test (plan verification item 5) is `tests/use_cases/test_hold_story.py`. The data pack has no specialist on the `property_management` team, so the test assigns one, as `test_unit_holds` does.

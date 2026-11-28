@@ -60,7 +60,9 @@ Mock data: `BE/data/arbio/` (invented; snapshot Sat 28 Nov 2026, 10:00 Europe/Be
 | `reservations.check_in/check_out` | `arrivalDate` / `departureDate` |
 | `reservations.status` | `lifecycleState` (`completed`, `confirmed`, `during_stay`, `pre_checkin`, `cancelled`) |
 
-`evals/arbio_cases.jsonl` holds the 14 example situations (S01 to S14) verbatim, one per line. Not yet imported (read directly when needed): conversations, knowledge, smart locks and access codes, cleaning and repair jobs, emails.
+`evals/arbio_cases.jsonl` holds the 14 example situations (S01 to S14) verbatim, one per line. Imported as read-only reference: `people` (staff directory and external partners, `people.kind` drives assignment), `jobs` (past cleaning and repairs per unit, used for "who did this before"), `smart_devices` (locks, resolved to their unit), `inbound_emails` (partner and owner mail). Still read directly when needed: conversations (replayed through `app.cli replay`).
+
+Unit holds are Arbiter's own state: `unit_holds` is written by Arbiter (`api/unit_holds.py`, `adapters/db/unit_availability.py`) and never synced back to the PMS. Availability (`offerable`, `held`) is derived from it, so the data pack stays read-only.
 
 ## API client generation
 

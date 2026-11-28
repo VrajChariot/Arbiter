@@ -215,6 +215,21 @@ class PostgresTicketStore:
         )
         return await self._cases(list(rows))
 
+    async def all_open_cases(self) -> list[Case]:
+        """Every open case, for the scheduler tick (`open_cases` needs an ID filter)."""
+        rows = (
+            (
+                await self.db.execute(
+                    select(Ticket)
+                    .where(Ticket.status.not_in(CLOSED_STATUSES))
+                    .order_by(Ticket.number)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return await self._cases(list(rows))
+
     # ---- writes ------------------------------------------------------------------------------
 
     async def apply(

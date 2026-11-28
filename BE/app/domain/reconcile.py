@@ -292,6 +292,27 @@ def _closure(
     return [Flag(ticket_id=case.id, code="close_blocked", message=f"Not closing: {missing}")]
 
 
+def _case_of_partner(event: NormalizedEvent, candidates: list[Case]) -> Case | None:
+    """The single open case holding an open task of this partner (by person, else by team).
+    The triage category does not decide this; two candidates mean a person decides."""
+    team = "property_management" if event.kind is EventKind.owner_email else event.actor_team
+    by_person = [
+        c
+        for c in candidates
+        if c.is_open
+        and event.actor_ref
+        and any(t.is_open and t.assignee_ref == event.actor_ref for t in c.tasks)
+    ]
+    if len(by_person) == 1:
+        return by_person[0]
+    if by_person or not team:
+        return None
+    by_team = [
+        c for c in candidates if c.is_open and any(t.is_open and t.team == team for t in c.tasks)
+    ]
+    return by_team[0] if len(by_team) == 1 else None
+
+
 def _partner_commands(
     event: NormalizedEvent,
     analysis: Analysis,
@@ -300,7 +321,7 @@ def _partner_commands(
     now: datetime,
 ) -> list[Command]:
     """Rule 10: a note from a technician, partner, owner or caller updates the task it concerns."""
-    case = _match(analysis, event, candidates)
+    case = _match(analysis, event, candidates) or _case_of_partner(event, candidates)
     if case is None:
         # No open case matches: a person decides, so the note becomes a case, never a dropped one.
         cause = f"{event.source}: no open case matched"

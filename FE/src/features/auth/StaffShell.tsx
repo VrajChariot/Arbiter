@@ -3,14 +3,14 @@ import { Bell } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { listNotifications, logout, readNotification } from '@/client/sdk.gen'
+import { demoState, listNotifications, logout, readNotification } from '@/client/sdk.gen'
 import { healthOptions } from '@/client/@tanstack/react-query.gen'
 import type { NotificationView, StaffMe } from '@/client/types.gen'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { exactTime, relativeTime } from '@/features/board/format'
 import { ticketKeys } from '@/features/board/queries'
-import { t } from '@/lib/i18n'
+import { t, type Lang } from '@/lib/i18n'
 import { useLiveEvents } from '@/lib/live'
 import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -166,6 +166,34 @@ function NotificationBell({
   )
 }
 
+function SimulatedClock() {
+  const lang: Lang = navigator.language.startsWith('de') ? 'de' : 'en'
+  const clock = useQuery({
+    queryKey: ['demo', 'state'],
+    queryFn: async () => {
+      const res = await demoState()
+      return res.error ? null : res.data
+    },
+    refetchInterval: 5_000,
+    retry: false,
+  })
+  const iso = clock.data?.simulated_now
+  if (!iso) return null
+  const when = new Intl.DateTimeFormat(lang === 'de' ? 'de-DE' : 'en-GB', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Berlin',
+  }).format(new Date(iso))
+  return (
+    <span className="t-sans-12uc hidden rounded-md bg-muted px-2 py-1 md:inline-block">
+      {t(lang, 'demo.simulated', { when })}
+    </span>
+  )
+}
+
 export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -254,6 +282,7 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
           </ul>
         </nav>
         <div className="ml-auto flex items-center gap-3 sm:gap-4">
+          <SimulatedClock />
           <HealthDot />
           <span className="t-sans-14 hidden sm:block">
             {me.name}

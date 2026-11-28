@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,13 +14,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.arbio_import import import_arbio, load_arbio
 from app.adapters.arbio_people import SeedUser, staff_from_people
+from app.adapters.clock import SimulatedClock
 from app.adapters.db.models import Guest, Reservation, Unit, User
+from app.adapters.gemini.decision import GeminiDecisionClassifier
+from app.adapters.gemini.flash_classifier import FallbackClassifier, FlashClassifier
+from app.adapters.gemini.llm import GeminiLLM
+from app.adapters.mail.notifier import MailpitNotifier
+from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
 from app.auth import sessions
 from app.auth.passwords import hash_password
 from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.domain.auth import Role
+from app.realtime.hub import Hub
 from app.use_cases.guest_links import ReservationCancelled, issue_guest_link
+from app.use_cases.replay import (
+    BERLIN,
+    Replayer,
+    UnknownSituation,
+    load_situation,
+    parse_include,
+    snapshot_at,
+)
 
 BE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -135,6 +151,97 @@ async def issue_guest_links_cmd(limit: int, reservations: list[str]) -> int:
     return 0
 
 
+async def _ask(prompt: str) -> str:
+    """Reads one line from the terminal without blocking the event loop."""
+    return (await asyncio.to_thread(input, prompt)).strip()
+
+
+async def replay_cmd(sid: str, *, step: bool, until: str | None, include: str | None) -> int:
+    """Replays one data-pack situation against the real model (plan B6)."""
+    settings = get_settings()
+    data_dir = _data_dir()
+    if not settings.gemini_api_key:
+        print(
+            "GEMINI_API_KEY is empty: set it in BE/.env (the replay runs the real model).",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        situation = load_situation(sid, data_dir)
+    except UnknownSituation as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    until_at = None
+    if until:
+        until_at = datetime.fromisoformat(until)
+        if until_at.tzinfo is None:
+            until_at = until_at.replace(tzinfo=BERLIN)
+    path = Path(settings.playbook_path)
+    playbook = YamlPlaybookProvider(path if path.is_absolute() else BE_ROOT / path).get()
+    hub = Hub()
+    llm = GeminiLLM(
+        api_key=settings.gemini_api_key,
+        models={
+            "lite": settings.gemini_lite_model,
+            "fast": settings.gemini_fast_model,
+            "strong": settings.gemini_strong_model,
+        },
+    )
+    classifier = FallbackClassifier(
+        GeminiDecisionClassifier(api_key=settings.gemini_api_key, model=settings.decision_model),
+        FlashClassifier(llm),
+    )
+    notifier = MailpitNotifier(
+        hub=hub,
+        smtp_host=settings.smtp_host,
+        smtp_port=settings.smtp_port,
+        mail_from=settings.mail_from,
+    )
+    replayer = Replayer(
+        sessions=SessionLocal,
+        clock=SimulatedClock(snapshot_at(data_dir)),
+        situation=situation,
+        playbook=playbook,
+        llm=llm,
+        classifier=classifier,
+        notifier=notifier,
+        hub=hub,
+    )
+    bootstrapped = await replayer.bootstrap(data_dir)
+    if bootstrapped is None:
+        print("bootstrap: already done")
+    else:
+        print(f"bootstrap: {bootstrapped} history messages before the snapshot")
+    allowed = set(parse_include(include))
+    while True:
+        event = replayer.next_event(True)
+        if event is None:
+            break
+        if until_at and event.at > until_at:
+            break
+        if event.conditional and event.hhmm not in allowed:
+            answer = ""
+            if step:
+                answer = await _ask(f"fire conditional {event.hhmm} ({event.by})? [y/N] ")
+            if answer.lower() != "y":
+                replayer.skip(event)
+                print(f"{event.hhmm} skipped (conditional)")
+                continue
+            allowed.add(event.hhmm)
+        elif (
+            step
+            and (await _ask(f"fire {event.hhmm} {event.kind} ({event.by})? [Enter/q] ")).lower()
+            == "q"
+        ):
+            break
+        for line in (await replayer.fire(event)).lines:
+            print(line)
+    if until_at:
+        for line in (await replayer.finish(until_at)).lines:
+            print(line)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -145,6 +252,14 @@ def main() -> int:
     links.add_argument("--limit", type=int, default=10)
     links.add_argument(
         "--reservation", action="append", default=[], help="reservation id (repeatable)"
+    )
+    replay = sub.add_parser("replay", help="replay a data-pack situation through the real intake")
+    replay.add_argument("situation", help="situation id, e.g. S01")
+    replay.add_argument("--step", action="store_true", help="confirm each event")
+    replay.add_argument("--until", help="final tick time, e.g. 2026-11-28T17:10 (Berlin if naive)")
+    replay.add_argument(
+        "--include-conditional",
+        help="comma-separated HH:MM of conditional events to fire (Berlin time)",
     )
     args = parser.parse_args()
 
@@ -159,6 +274,13 @@ def main() -> int:
                 return await run_smoke(path if path.is_absolute() else BE_ROOT / path)
             if args.cmd == "import-arbio":
                 return await import_arbio_cmd()
+            if args.cmd == "replay":
+                return await replay_cmd(
+                    args.situation,
+                    step=args.step,
+                    until=args.until,
+                    include=args.include_conditional,
+                )
             return await issue_guest_links_cmd(args.limit, args.reservation)
         finally:
             await engine.dispose()

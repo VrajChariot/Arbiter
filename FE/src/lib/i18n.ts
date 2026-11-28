@@ -13,6 +13,7 @@ const catalog = {
     'goTo': 'Go to {home}',
     'goHome': 'Go home',
     'error.generic': "That didn't work. Try again.",
+    'demo.simulated': 'Simulated time: {when}',
     'tryAgain': 'Try again',
     'guest.linkInvalid':
       'This link is invalid or has expired. Please use the latest link from your booking message.',
@@ -128,6 +129,7 @@ const catalog = {
     'goTo': 'Weiter zu {home}',
     'goHome': 'Zur Startseite',
     'error.generic': 'Das hat nicht geklappt. Versuch es nochmal.',
+    'demo.simulated': 'Simulierte Zeit: {when}',
     'tryAgain': 'Nochmal versuchen',
     'guest.linkInvalid':
       'Dieser Link ist ungültig oder abgelaufen. Bitte nutze den neuesten Link aus deiner Buchungsnachricht.',
