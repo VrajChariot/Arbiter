@@ -71,6 +71,7 @@ class TicketEventKind(StrEnum):
     close_proposed = "close_proposed"
     closed = "closed"
     note = "note"
+    suggestion = "suggestion"
     agent_error = "agent_error"
     task_created = "task_created"
     task_updated = "task_updated"
@@ -90,6 +91,10 @@ class TicketEventKind(StrEnum):
     hold_release_proposed = "hold_release_proposed"
     hold_released = "hold_released"
     hold_escalated = "hold_escalated"
+    outbound_sent = "outbound_sent"
+    outbound_rejected = "outbound_rejected"
+    reservation_moved = "reservation_moved"
+    relocation_offered = "relocation_offered"
 
 
 class HoldKind(StrEnum):
@@ -120,3 +125,16 @@ class MessageRole(StrEnum):
     guest = "guest"
     agent = "agent"
     human = "human"
+    system = "system"
+
+
+class SuggestionOutcome(StrEnum):
+    accepted = "accepted"
+    edited = "edited"
+    ignored = "ignored"
+
+
+class OutboundStatus(StrEnum):
+    draft = "draft"
+    sent = "sent"
+    rejected = "rejected"

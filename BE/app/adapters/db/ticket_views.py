@@ -1,6 +1,7 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import datetime
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,13 +23,14 @@ from app.agent.decision import HandoffCard
 from app.domain.chat import GuestCaseStatus, GuestCaseSummary
 from app.domain.enums import CLOSED_STATUSES, MessageRole, TicketEventKind, TicketStatus
 from app.domain.playbook import Playbook
-from app.domain.tasks import Case, owner_line
+from app.domain.tasks import Case, lead_task, owner_line
 from app.domain.ticket_views import (
     EventView,
     LlmUsage,
     TaskCounts,
     TaskView,
     TicketDetail,
+    TicketIssueView,
     TicketSummary,
     UnitHoldView,
 )
@@ -107,6 +109,8 @@ def _summary(
     units: list[str],
     guests: list[str],
     team_names: dict[str, str],
+    issues: list[TicketIssueView],
+    now: datetime,
 ) -> TicketSummary:
     if case.updated_at is None:
         raise ValueError(f"case {case.number} was loaded without updated_at")
@@ -123,13 +127,46 @@ def _summary(
         task_counts=_counts(case),
         updated_at=case.updated_at,
         unit_held=case.has_active_hold,
+        lead_assignee_id=(
+            str(lead.assignee_user_id)
+            if (lead := lead_task(case)) and lead.assignee_user_id
+            else None
+        ),
+        issues=issues,
+        overdue=any(t.is_open and t.due_at and t.due_at < now for t in case.tasks),
     )
 
 
-async def list_tickets(db: AsyncSession, playbook: Playbook) -> list[TicketSummary]:
+async def _issues(
+    db: AsyncSession, ticket_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[TicketIssueView]]:
+    """Check flags per ticket, from the persisted check_flag events, in one query."""
+    out: dict[uuid.UUID, list[TicketIssueView]] = defaultdict(list)
+    if not ticket_ids:
+        return out
+    rows = await db.execute(
+        sa.select(TicketEventRow.ticket_id, TicketEventRow.cause, TicketEventRow.data)
+        .where(
+            TicketEventRow.ticket_id.in_(ticket_ids),
+            TicketEventRow.kind == TicketEventKind.check_flag,
+        )
+        .order_by(TicketEventRow.seq)
+    )
+    for ticket_id, message, data in rows:
+        out[ticket_id].append(
+            TicketIssueView(code=str((data or {}).get("code", "")), message=message or "")
+        )
+    return out
+
+
+async def list_tickets(
+    db: AsyncSession, playbook: Playbook, *, now: datetime
+) -> list[TicketSummary]:
     """Every open case and the most recent closed ones (the store decides the cap)."""
     cases = await PostgresTicketStore(db).list_cases()
-    units, guests = await _names(db, [c.id for c in cases])
+    ids = [c.id for c in cases]
+    units, guests = await _names(db, ids)
+    issues = await _issues(db, ids)
     team_names = {t.id: t.name for t in playbook.teams}
     return [
         _summary(
@@ -137,13 +174,15 @@ async def list_tickets(db: AsyncSession, playbook: Playbook) -> list[TicketSumma
             units=units[c.id],
             guests=guests[c.id],
             team_names=team_names,
+            issues=issues[c.id],
+            now=now,
         )
         for c in cases
     ]
 
 
 async def get_ticket(
-    db: AsyncSession, ticket_id: uuid.UUID, playbook: Playbook
+    db: AsyncSession, ticket_id: uuid.UUID, playbook: Playbook, *, now: datetime
 ) -> TicketDetail | None:
     case = await PostgresTicketStore(db).get_case(ticket_id)
     if case is None:
@@ -153,11 +192,14 @@ async def get_ticket(
         return None
     units, guests = await _names(db, [ticket_id])
     team_names = {t.id: t.name for t in playbook.teams}
+    issues = await _issues(db, [ticket_id])
     summary = _summary(
         case,
         units=units[ticket_id],
         guests=guests[ticket_id],
         team_names=team_names,
+        issues=issues[ticket_id],
+        now=now,
     )
     tasks = [
         TaskView(
@@ -329,10 +371,17 @@ async def list_guest_cases(
 
 
 def _llm_usage(events: Sequence[TicketEventRow]) -> LlmUsage:
-    turns = [e.data or {} for e in events if e.kind is TicketEventKind.agent_turn]
+    """Totals over every model call on the case: guest agent turns and triage calls."""
+    calls = [
+        e.data or {}
+        for e in events
+        if e.kind in (TicketEventKind.agent_turn, TicketEventKind.triage)
+    ]
+    costs = [c["cost_usd"] for c in calls if c.get("cost_usd") is not None]
     return LlmUsage(
-        calls=len(turns),
-        input_tokens=sum(int(t.get("input_tokens") or 0) for t in turns),
-        output_tokens=sum(int(t.get("output_tokens") or 0) for t in turns),
-        latency_ms_total=sum(int(t.get("latency_ms") or 0) for t in turns),
+        calls=sum(int(c.get("calls") or 1) for c in calls),
+        input_tokens=sum(int(c.get("input_tokens") or 0) for c in calls),
+        output_tokens=sum(int(c.get("output_tokens") or 0) for c in calls),
+        latency_ms_total=sum(int(c.get("latency_ms") or 0) for c in calls),
+        cost_usd=round(sum(costs), 10) if costs else None,
     )

@@ -38,6 +38,14 @@ Two cookie names let a guest tab and a console tab stay open in the same browser
 
 Staff users are derived from `BE/data/arbio/people.json` (`app/adapters/arbio_people.py`): Guest Communication employees are specialists, Property Managers and Guest Experience are managers, Field Ops employees and technician / cleaning-partner companies with an email are field users. All staff share `SEED_STAFF_PASSWORD`; field users have no password.
 
+## Security
+
+**Protected:** staff passwords are argon2-hashed; sessions are server-side with hashed tokens (only token hashes are stored) and are revoked on field-role change; login is rate limited (10 per 5 min per IP and email); a second factor can be enabled with Vonage Verify (SMS OTP); the OTP challenge expires after 5 minutes and allows 5 attempts, is single use, and is bound to the user who passed the password; verify failures return the same generic 401; API responses carry `nosniff`, `X-Frame-Options: DENY`, a strict `Content-Security-Policy` for JSON, `no-store`, and a referrer policy; the cookies are `httponly`, `samesite=lax`, `path=/api`.
+
+**Enable 2FA:** set the phone for each staff member with `uv run python -m app.cli set-phone <email> <+E.164>` (the seed never invents numbers; a phone from the data pack is used when present and kept across reseeds otherwise). Then set `TWO_FACTOR_PROVIDER=vonage`, `VONAGE_API_KEY`, `VONAGE_API_SECRET` (and optionally `VONAGE_BRAND`) in `BE/.env`. Users without a phone log in with the password alone.
+
+**Known limits (deliberate for the hackathon):** the rate limiter and OTP challenges are in memory, so they hold for one API worker only; Vonage itself allows 3 PIN checks per request, which is stricter than our 5; there is no CSRF token beyond `SameSite=Lax`; `COOKIE_SECURE` defaults to false, so set `COOKIE_SECURE=true` behind HTTPS; there is no account lockout beyond the rate limit; the front-end security headers come from the host or Vite layer, not from the API.
+
 ## Data mapping
 
 Mock data: `BE/data/arbio/` (invented; snapshot Sat 28 Nov 2026, 10:00 Europe/Berlin). Source: <https://github.com/Namainchick/arbio-bbh-2026>. `import-arbio` upserts by id in one transaction, stores each full original record in `raw`, and skips reservations whose unit is unknown (reported as `orphans`).
@@ -63,6 +71,8 @@ Mock data: `BE/data/arbio/` (invented; snapshot Sat 28 Nov 2026, 10:00 Europe/Be
 `evals/arbio_cases.jsonl` holds the 14 example situations (S01 to S14) verbatim, one per line. Imported as read-only reference: `people` (staff directory and external partners, `people.kind` drives assignment), `jobs` (past cleaning and repairs per unit, used for "who did this before"), `smart_devices` (locks, resolved to their unit), `inbound_emails` (partner and owner mail). Still read directly when needed: conversations (replayed through `app.cli replay`).
 
 Unit holds are Arbiter's own state: `unit_holds` is written by Arbiter (`api/unit_holds.py`, `adapters/db/unit_availability.py`) and never synced back to the PMS. Availability (`offerable`, `held`) is derived from it, so the data pack stays read-only.
+
+Relocation (plan C.9): when a flat must change, the agent offers one free replacement and moves the stay only on the guest's clear yes. The defect hold and the replacement hold are Arbiter's "do not offer" state; the demo adapter (`adapters/db/booking.py`) writes our own tables, and the real calendar stays in the Arbio PMS or channel manager. Guards (no fit, arrival within 48 h, group split, downgrade not accepted) send the case to a person.
 
 ## API client generation
 

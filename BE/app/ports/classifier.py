@@ -42,6 +42,8 @@ class Classification(BaseModel):
     model: str
     latency_ms: int = 0
     input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None
     fallback: bool = False  # True when the secondary classifier answered
 
 

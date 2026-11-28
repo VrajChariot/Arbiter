@@ -96,24 +96,23 @@ async def ensure_conversation(
     return conversation
 
 
-async def list_messages(db: AsyncSession, conversation_id: uuid.UUID) -> list[Message]:
-    rows = await db.execute(
-        sa.select(Message)
-        .where(Message.conversation_id == conversation_id)
-        .order_by(Message.at, Message.id)
-    )
+async def list_messages(
+    db: AsyncSession, conversation_id: uuid.UUID, *, include_private: bool = False
+) -> list[Message]:
+    query = sa.select(Message).where(Message.conversation_id == conversation_id)
+    if not include_private:
+        query = query.where(Message.role != MessageRole.system)
+    rows = await db.execute(query.order_by(Message.at, Message.id))
     return list(rows.scalars().all())
 
 
 async def recent_messages(
-    db: AsyncSession, conversation_id: uuid.UUID, limit: int = 12
+    db: AsyncSession, conversation_id: uuid.UUID, limit: int = 12, *, include_private: bool = False
 ) -> list[Message]:
-    rows = await db.execute(
-        sa.select(Message)
-        .where(Message.conversation_id == conversation_id)
-        .order_by(Message.at.desc(), Message.id.desc())
-        .limit(limit)
-    )
+    query = sa.select(Message).where(Message.conversation_id == conversation_id)
+    if not include_private:
+        query = query.where(Message.role != MessageRole.system)
+    rows = await db.execute(query.order_by(Message.at.desc(), Message.id.desc()).limit(limit))
     return list(reversed(rows.scalars().all()))
 
 

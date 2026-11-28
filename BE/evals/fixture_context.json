@@ -1,0 +1,5 @@
+{
+  "now": "2026-11-28T09:00:00+00:00",
+  "default_reservation_id": "rsv-3eeb36b503f1",
+  "note": "Fixed clock and fallback reservation for golden lines without reservation_id. Every case runs on its own copy of its reservation, so cases never share a conversation or open cases."
+}

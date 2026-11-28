@@ -15,8 +15,10 @@ from app.domain.enums import (
     HoldPlacer,
     HoldStatus,
     MessageRole,
+    OutboundStatus,
     Priority,
     Scope,
+    SuggestionOutcome,
     TaskKind,
     TaskStatus,
     TicketEventKind,
@@ -315,6 +317,20 @@ class Message(Base):
     llm_meta: Mapped[dict | None] = mapped_column(JSONB)
 
 
+class Suggestion(Base):
+    """Three reply options drafted for a human owner (plan 6.3). Outcome is set on send."""
+
+    __tablename__ = "suggestions"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("conversations.id"))
+    options: Mapped[list] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    outcome: Mapped[SuggestionOutcome | None] = mapped_column(_enum(SuggestionOutcome))
+    chosen_text: Mapped[str | None] = mapped_column(sa.Text)
+    outcome_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
 class KnowledgeItem(Base):
     """Published, AI-eligible knowledge entries imported from knowledge.json."""
 
@@ -409,3 +425,18 @@ class InboundEmail(Base):
     read: Mapped[bool] = mapped_column(sa.Boolean, server_default=sa.false())
     mailbox: Mapped[str] = mapped_column(sa.Text)
     raw: Mapped[dict] = mapped_column(JSONB)
+
+
+class OutboundMessage(Base):
+    """A guest-facing draft written for a child case. Nothing reaches a guest before approval."""
+
+    __tablename__ = "outbound_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"))
+    reservation_id: Mapped[str] = mapped_column(sa.ForeignKey("reservations.id"))
+    text: Mapped[str] = mapped_column(sa.Text)
+    status: Mapped[OutboundStatus] = mapped_column(_enum(OutboundStatus))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))

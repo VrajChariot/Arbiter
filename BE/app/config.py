@@ -1,6 +1,7 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,7 +22,7 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     gradium_api_key: str = ""
     gradium_voice_id_en: str = "Bla6SbVMczYnOhfK"
-    gradium_voice_id_de: str = "Bla6SbVMczYnOhfK"
+    gradium_voice_id_de: str = "2A2fFf8SkDEJ8nzx"
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     mail_from: str = "arbiter@arbiter.test"
@@ -29,6 +30,25 @@ class Settings(BaseSettings):
     arbio_data_dir: str = "data/arbio"
     demo_mode: bool = False
     scheduler_tick_s: int = 30
+    two_factor_provider: Literal["none", "vonage"] = "none"
+    vonage_api_key: str = ""
+    vonage_api_secret: str = ""
+    vonage_brand: str = "Arbiter"
+
+    @field_validator("two_factor_provider", mode="before")
+    @classmethod
+    def _blank_provider_is_none(cls, value: object) -> object:
+        return "none" if value in (None, "") else value
+
+    @model_validator(mode="after")
+    def _vonage_needs_credentials(self) -> "Settings":
+        if self.two_factor_provider == "vonage" and not (
+            self.vonage_api_key and self.vonage_api_secret
+        ):
+            raise ValueError(
+                "TWO_FACTOR_PROVIDER=vonage needs VONAGE_API_KEY and VONAGE_API_SECRET"
+            )
+        return self
 
 
 @lru_cache

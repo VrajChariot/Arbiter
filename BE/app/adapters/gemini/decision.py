@@ -4,6 +4,7 @@ from typing import Any
 
 from google import genai
 
+from app.adapters.gemini.prices import cost_usd
 from app.ports.classifier import Answer, ChoiceQ, Classification, NoulQ, Q, ScoreQ
 
 DECISION_TIMEOUT_S = 3.0
@@ -64,9 +65,11 @@ class GeminiDecisionClassifier:
                 probabilities=probabilities,
                 confidence=float(getattr(ans, "confidence", 0.0) or 0.0),
             )
+        input_tokens = int(getattr(response, "input_tokens", 0) or 0)
         return Classification(
             answers=answers,
             model=self._model,
             latency_ms=int((time.perf_counter() - started) * 1000),
-            input_tokens=int(getattr(response, "input_tokens", 0) or 0),
+            input_tokens=input_tokens,
+            cost_usd=cost_usd(self._model, input_tokens, 0),
         )

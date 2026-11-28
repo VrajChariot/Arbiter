@@ -37,6 +37,7 @@ class ReservationInfo(BaseModel):
 
 class GuestConversation(BaseModel):
     conversation_id: str
+    owner: Literal["agent", "human"] = "agent"
     messages: list[ChatMessage]
     cases: list[GuestCaseSummary] = []
     reservation: ReservationInfo
@@ -44,6 +45,7 @@ class GuestConversation(BaseModel):
 
 class SendMessageBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+    channel: Literal["chat", "voice"] = "chat"
 
 
 class SendMessageResult(BaseModel):

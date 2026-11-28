@@ -65,6 +65,35 @@ class ClosurePolicy(_Strict):
     guest_options: list[str]
 
 
+class RelocationPolicy(_Strict):
+    # Candidate order, best first. Names match app.domain.relocation.RANK_CATEGORIES.
+    candidate_order: list[str]
+    offer: dict[str, str]  # language -> offer sentence; {unit} is the replacement's name
+    downgrade: dict[str, str]  # language -> sentence said when the offer is a downgrade
+    checkin_intro: dict[str, str]  # language -> line that opens the new check-in details
+
+    @model_validator(mode="after")
+    def _check(self) -> "RelocationPolicy":
+        if self.candidate_order != [
+            "same_building_same_type",
+            "same_building_equal_or_better",
+            "nearby_same_category",
+            "city",
+        ]:
+            raise ValueError("relocation.candidate_order must be the four ranks in order")
+        for name, table in (
+            ("offer", self.offer),
+            ("downgrade", self.downgrade),
+            ("checkin_intro", self.checkin_intro),
+        ):
+            for lang in ("en", "de"):
+                if not table.get(lang, "").strip():
+                    raise ValueError(f"relocation.{name} must contain {lang}")
+        if "{unit}" not in self.offer["en"] or "{unit}" not in self.offer["de"]:
+            raise ValueError("relocation.offer must use the {unit} placeholder")
+        return self
+
+
 class Playbook(_Strict):
     version: int
     teams: list[Team]
@@ -75,6 +104,7 @@ class Playbook(_Strict):
     case_types: list[CaseType]
     emergency: EmergencyPolicy
     unit_closure: ClosurePolicy
+    relocation: RelocationPolicy
 
     @model_validator(mode="after")
     def _check(self) -> "Playbook":

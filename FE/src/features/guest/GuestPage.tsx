@@ -6,10 +6,12 @@ import { guestConversation, sendGuestMessage } from '@/client/sdk.gen'
 import type { ChatMessage, GuestCaseSummary } from '@/client/types.gen'
 import { isUnauthorized } from '@/lib/api'
 import { browserLang, guestLang, t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { useLiveEvents } from '@/lib/live'
 import { Composer } from './Composer'
 import { InvalidLinkCard } from './InvalidLinkCard'
 import { MessageList } from './MessageList'
+import { VoicePanel } from './voice/VoicePanel'
 import { mergeMessages, newLocalId, type ChatItem } from './messages'
 
 /** After this long without a reply the typing line adds a "taking longer" note. */
@@ -30,6 +32,7 @@ export function GuestPage() {
   const [liveCases, setLiveCases] = useState<GuestCaseSummary[] | null>(null)
   const [inFlight, setInFlight] = useState(0)
   const [slow, setSlow] = useState(false)
+  const [tab, setTab] = useState<'chat' | 'call'>('chat')
 
   useLiveEvents(
     'guest',
@@ -47,6 +50,8 @@ export function GuestPage() {
           [incoming],
         ),
       )
+      // A team member joining or replying changes ownership; the conversation query carries it.
+      void queryClient.invalidateQueries({ queryKey: guestConversationKey })
     },
     () => setRevoked(true),
     () => {
@@ -61,13 +66,13 @@ export function GuestPage() {
     return () => clearTimeout(timer)
   }, [inFlight])
 
-  const send = useCallback(async (text: string, tempId?: string) => {
+  const send = useCallback(async (text: string, tempId?: string, channel: 'chat' | 'voice' = 'chat') => {
     const id = tempId ?? newLocalId()
     setSlow(false)
     setLocal((prev) => mergeMessages(prev, [{ id, role: 'guest', text, at: new Date().toISOString(), local: 'sending' }]))
     setInFlight((n) => n + 1)
     try {
-      const res = (await sendGuestMessage({ body: { text }, throwOnError: true })).data
+      const res = (await sendGuestMessage({ body: { text, channel }, throwOnError: true })).data
       setLocal((prev) =>
         mergeMessages(prev.filter((i) => i.id !== id), res.reply ? [res.message, res.reply] : [res.message]),
       )
@@ -128,15 +133,47 @@ export function GuestPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <MessageList
-        items={shown}
-        cases={cases}
-        lang={lang}
-        typing={inFlight > 0}
-        slow={slow && inFlight > 0}
-        onRetry={(item) => void send(item.text, item.id)}
-      />
-      <Composer lang={lang} pendingTexts={pendingTexts} onSend={(text) => void send(text)} />
+      <div role="tablist" className="flex gap-2 px-4 pt-3">
+        <Button
+          role="tab"
+          aria-selected={tab === 'chat'}
+          variant={tab === 'chat' ? 'primary' : 'secondary'}
+          onClick={() => setTab('chat')}
+        >
+          {t(lang, 'guest.tab.chat')}
+        </Button>
+        <Button
+          role="tab"
+          aria-selected={tab === 'call'}
+          variant={tab === 'call' ? 'primary' : 'secondary'}
+          onClick={() => setTab('call')}
+        >
+          {t(lang, 'guest.tab.call')}
+        </Button>
+      </div>
+      {tab === 'chat' && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <MessageList
+            items={shown}
+            cases={cases}
+            lang={lang}
+            typing={inFlight > 0}
+            slow={slow && inFlight > 0}
+            onRetry={(item) => void send(item.text, item.id)}
+          />
+          <Composer lang={lang} pendingTexts={pendingTexts} onSend={(text) => void send(text)} />
+        </div>
+      )}
+      {/* Stays mounted while the chat tab is shown, so an open call keeps running. */}
+      <div className={cn('flex min-h-0 flex-1 flex-col', tab !== 'call' && 'hidden')}>
+        <VoicePanel
+          lang={lang}
+          items={items}
+          humanOwned={data.owner === 'human'}
+          onSend={(text) => void send(text, undefined, 'voice')}
+          onSwitchToChat={() => setTab('chat')}
+        />
+      </div>
     </div>
   )
 }

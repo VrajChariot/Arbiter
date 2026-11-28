@@ -32,7 +32,10 @@ from app.ports.llm import LLM, LLMError, Tier
 from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
 from app.ports.web_lookup import WebLookup
 from app.use_cases.assign import assign_tasks
+from app.use_cases.field import assignment_items
 from app.use_cases.holds import place_holds_for_case
+from app.use_cases.ownership import consume_agent_notes
+from app.use_cases.relocation import RelocationOutcome, relocation_turn
 
 LLM_TIMEOUT_S = 30
 LOW_CONFIDENCE = 0.6
@@ -70,6 +73,7 @@ async def handle_guest_message(
     now: datetime,
     web_lookup: WebLookup | None = None,
     notifier: Notifier | None = None,
+    channel: str = "chat",
 ) -> TurnResult:
     """Runs one guest turn and commits it. Callers publish realtime events after this returns."""
     return await _turn(
@@ -81,6 +85,7 @@ async def handle_guest_message(
         now=now,
         web_lookup=web_lookup,
         notifier=notifier,
+        channel=channel,
     )
 
 
@@ -100,13 +105,19 @@ async def _turn(
     now: datetime,
     web_lookup: WebLookup | None,
     notifier: Notifier | None,
+    channel: str,
 ) -> TurnResult:
     ctx = await chat_repo.reservation_context(db, reservation_id)
     await _lock_turn(db, ctx.reservation_id, ctx.unit_id)
     conversation = await chat_repo.ensure_conversation(db, reservation_id, ctx.language, now)
     history = await chat_repo.recent_messages(db, conversation.id)
     guest_message = await chat_repo.add_message(
-        db, conversation_id=conversation.id, role=MessageRole.guest, text=text, at=now
+        db,
+        conversation_id=conversation.id,
+        role=MessageRole.guest,
+        text=text,
+        at=now,
+        llm_meta={"channel": channel},
     )
     conversation.updated_at = now
     human_owned = conversation.owner == ConversationOwner.human
@@ -153,6 +164,9 @@ async def _turn(
             text=text,
             now=now,
         )
+        notes = await consume_agent_notes(db, conversation.id)
+        if notes:
+            prompt += "\n\nStaff notes for this turn:\n" + "\n".join(f"- {n}" for n in notes)
         decision, first_usage = await _ask_model(llm, tier="fast", system=system, prompt=prompt)
         usages.append(first_usage)
 
@@ -262,7 +276,26 @@ async def _turn(
             hold_flags.extend(await place_holds_for_case(db, created_case, playbook, now))
     if hold_flags:
         await store.apply(hold_flags, now, actor=EventActor.agent, created_by=CreatedBy.agent)
-    await assign_tasks(db, ticket_ids, now=now)
+    assigned = await assign_tasks(db, ticket_ids, now=now)
+    relocation: RelocationOutcome | None = None
+    if decision is not None and not guard_blocked and not emergency and not human_owned:
+        relocation = await relocation_turn(
+            db,
+            playbook=playbook,
+            reservation_id=reservation_id,
+            language=ctx.language,
+            decision=decision,
+            ticket_ids=ticket_ids,
+            store=store,
+            notifier=notifier,
+            now=now,
+        )
+    if relocation is not None:
+        if relocation.reply_text is not None:
+            reply_text = relocation.reply_text
+        if relocation.handoff_reason is not None:
+            handoff_reason = relocation.handoff_reason
+            handoff_card = relocation.handoff_card
 
     if handoff_reason is not None and not guard_blocked:
         if lock_to_human:
@@ -287,6 +320,8 @@ async def _turn(
     )
 
     deliveries: list[PendingDelivery] = []
+    if notifier is not None and assigned:
+        deliveries += await notifier.record(db, await assignment_items(db, assigned), now=now)
     if notifier is not None and handoff_reason is not None and not guard_blocked:
         deliveries = await _notify_staff(
             db,
@@ -300,6 +335,8 @@ async def _turn(
             include_managers=analysis.category == "emergency",
             now=now,
         )
+    if relocation is not None:
+        deliveries += relocation.deliveries
 
     reply: Message | None = None
     if not human_owned:  # a person already owns the chat: the alert is enough, no agent reply
@@ -318,6 +355,16 @@ async def _turn(
             at=now + timedelta(milliseconds=1),
             llm_meta=meta,
         )
+    if relocation is not None and not human_owned:
+        for i, extra in enumerate(relocation.extra_texts, start=2):
+            await chat_repo.add_message(
+                db,
+                conversation_id=conversation.id,
+                role=MessageRole.agent,
+                text=extra,
+                at=now + timedelta(milliseconds=i),
+                llm_meta={"category": analysis.category, "kind": "relocation"},
+            )
     await db.commit()
     return TurnResult(conversation.id, guest_message, reply, ticket_ids, deliveries)
 
@@ -350,6 +397,11 @@ def _build_handoff_card(
     return HandoffCard(problem=problem, tried=tried, recommendation=rec)
 
 
+def _sum_costs(usages: list[dict[str, Any]]) -> float | None:
+    costs = [u["cost_usd"] for u in usages if u.get("cost_usd") is not None]
+    return round(sum(costs), 10) if costs else None
+
+
 def _merge_usages(usages: list[dict[str, Any]]) -> dict[str, Any]:
     last = usages[-1]
     merged: dict[str, Any] = {
@@ -358,6 +410,7 @@ def _merge_usages(usages: list[dict[str, Any]]) -> dict[str, Any]:
         "output_tokens": sum(int(u.get("output_tokens") or 0) for u in usages),
         "latency_ms": sum(int(u.get("latency_ms") or 0) for u in usages),
         "error": last.get("error"),
+        "cost_usd": _sum_costs(usages),
     }
     if "guard" in last:
         merged["guard"] = last["guard"]
@@ -384,6 +437,7 @@ async def _ask_model(
             "output_tokens": 0,
             "latency_ms": int((time.perf_counter() - started) * 1000),
             "error": str(e),
+            "cost_usd": None,
         }
     return result.value, {
         "model": result.model,
@@ -391,6 +445,7 @@ async def _ask_model(
         "output_tokens": result.output_tokens,
         "latency_ms": result.latency_ms,
         "error": None,
+        "cost_usd": result.cost_usd,
     }
 
 
@@ -543,6 +598,7 @@ async def _record_tickets(
         if write_state and (what or why):
             prior = ticket.state or {}
             ticket.state = {
+                **prior,
                 "what": what or prior.get("what", ""),
                 "why": why or prior.get("why", ""),
             }

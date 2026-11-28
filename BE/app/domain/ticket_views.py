@@ -21,6 +21,13 @@ class TaskCounts(BaseModel):
     done: int
 
 
+class TicketIssueView(BaseModel):
+    """A failure-mode flag on a case, as the board shows it (code plus the text in the case)."""
+
+    code: str
+    message: str
+
+
 class TicketSummary(BaseModel):
     id: str
     number: int
@@ -34,6 +41,9 @@ class TicketSummary(BaseModel):
     task_counts: TaskCounts
     updated_at: datetime
     unit_held: bool = False
+    lead_assignee_id: str | None = None  # assignee of the task that answers 'who fixes it'
+    issues: list[TicketIssueView] = []  # check flags recorded on the case
+    overdue: bool = False  # an open task is past its due time
 
 
 class TaskView(BaseModel):
@@ -62,6 +72,7 @@ class LlmUsage(BaseModel):
     input_tokens: int
     output_tokens: int
     latency_ms_total: int
+    cost_usd: float | None
 
 
 class UnitHoldView(BaseModel):

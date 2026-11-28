@@ -595,3 +595,30 @@ emergency:
 unit_closure:
   guest_options:
     - "A colleague will contact you with the options available for your stay."
+
+# Relocation (plan C.9): the replacement must be offerable, fit the same guests and beds, and be
+# offered once. candidate_order: best first. A downgrade (nearby or city, or smaller) is said plainly.
+relocation:
+  candidate_order:
+    - same_building_same_type
+    - same_building_equal_or_better
+    - nearby_same_category
+    - city
+  offer:
+    en: "I'm sorry about the problem in your flat. We can move you to {unit} for the rest of your stay. Would you like that?"
+    de: "Es tut mir leid wegen des Problems in deiner Wohnung. Wir können dich für den Rest deines Aufenthalts in {unit} unterbringen. Möchtest du das?"
+    it: "Mi dispiace per il problema nel tuo appartamento. Possiamo trasferirti in {unit} per il resto del soggiorno. Vuoi?"
+    fr: "Je suis désolé pour le problème dans votre logement. Nous pouvons vous installer à {unit} pour le reste de votre séjour. Souhaitez-vous ce changement ?"
+    es: "Lamento el problema en tu piso. Podemos trasladarte a {unit} por el resto de tu estancia. ¿Quieres que lo hagamos?"
+  downgrade:
+    en: "This flat is smaller than yours, so please know that before you decide."
+    de: "Diese Wohnung ist kleiner als deine, das solltest du wissen, bevor du entscheidest."
+    it: "Questo appartamento è più piccolo del tuo, è bene saperlo prima di decidere."
+    fr: "Ce logement est plus petit que le vôtre, sachez-le avant de décider."
+    es: "Este piso es más pequeño que el tuyo; ten esto en cuenta antes de decidir."
+  checkin_intro:
+    en: "Here are your check-in details for your new flat."
+    de: "Hier sind deine Check-in-Details für deine neue Wohnung."
+    it: "Ecco i dettagli per il check-in nel tuo nuovo appartamento."
+    fr: "Voici les informations d'arrivée pour votre nouveau logement."
+    es: "Estos son los datos de entrada para tu nuevo piso."

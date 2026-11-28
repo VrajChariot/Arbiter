@@ -30,6 +30,16 @@ export type AdvanceOut = {
 };
 
 /**
+ * ApproveIn
+ */
+export type ApproveIn = {
+    /**
+     * Text
+     */
+    text?: string | null;
+};
+
+/**
  * CaseType
  */
 export type CaseType = {
@@ -128,6 +138,50 @@ export type ClockIn = {
 };
 
 /**
+ * ClosureIn
+ */
+export type ClosureIn = {
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * ClosureOut
+ */
+export type ClosureOut = {
+    /**
+     * Parent Ticket Id
+     */
+    parent_ticket_id: string;
+    /**
+     * Parent Number
+     */
+    parent_number: number;
+    /**
+     * Hold Id
+     */
+    hold_id: string;
+    /**
+     * Child Ticket Ids
+     */
+    child_ticket_ids: Array<string>;
+    /**
+     * Outbound Ids
+     */
+    outbound_ids: Array<string>;
+};
+
+/**
  * ClosurePolicy
  */
 export type ClosurePolicy = {
@@ -136,6 +190,189 @@ export type ClosurePolicy = {
      */
     guest_options: Array<string>;
 };
+
+/**
+ * ConfirmCloseIn
+ */
+export type ConfirmCloseIn = {
+    /**
+     * Resolution Note
+     */
+    resolution_note: string;
+};
+
+/**
+ * ConsoleMessage
+ */
+export type ConsoleMessage = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role: 'guest' | 'agent' | 'human' | 'system';
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Channel
+     */
+    channel?: 'chat' | 'voice';
+    /**
+     * Private
+     */
+    private?: boolean;
+};
+
+/**
+ * ContextGuest
+ */
+export type ContextGuest = {
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Phone
+     */
+    phone: string | null;
+};
+
+/**
+ * ContextUnit
+ */
+export type ContextUnit = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Address
+     */
+    address: string | null;
+    /**
+     * City
+     */
+    city: string | null;
+    /**
+     * Building
+     */
+    building: string | null;
+    /**
+     * Access Notes
+     */
+    access_notes: string | null;
+};
+
+/**
+ * ConversationContext
+ */
+export type ConversationContext = {
+    guest: ContextGuest;
+    unit: ContextUnit | null;
+    /**
+     * Check In
+     */
+    check_in: string | null;
+    /**
+     * Check Out
+     */
+    check_out: string | null;
+    /**
+     * Tickets
+     */
+    tickets: Array<LinkedTicket>;
+};
+
+/**
+ * ConversationDetail
+ */
+export type ConversationDetail = {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    /**
+     * Reservation Id
+     */
+    reservation_id: string;
+    /**
+     * Guest Name
+     */
+    guest_name: string | null;
+    /**
+     * Unit Name
+     */
+    unit_name: string | null;
+    /**
+     * Check In
+     */
+    check_in: string | null;
+    /**
+     * Check Out
+     */
+    check_out: string | null;
+    owner: ConversationOwner;
+    /**
+     * Owner User Id
+     */
+    owner_user_id: string | null;
+    /**
+     * Owner Name
+     */
+    owner_name: string | null;
+    /**
+     * Me Owns
+     */
+    me_owns: boolean;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Handoff Card
+     */
+    handoff_card: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Score
+     */
+    score: number;
+    /**
+     * Chips
+     */
+    chips: Array<string>;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Messages
+     */
+    messages: Array<ConsoleMessage>;
+    /**
+     * Tickets
+     */
+    tickets: Array<LinkedTicket>;
+    suggestion: SuggestionView | null;
+};
+
+/**
+ * ConversationOwner
+ */
+export type ConversationOwner = 'agent' | 'human';
 
 /**
  * EmergencyPolicy
@@ -180,6 +417,93 @@ export type EventView = {
     data: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * FieldReplyIn
+ */
+export type FieldReplyIn = {
+    /**
+     * Kind
+     */
+    kind: 'fixed' | 'cannot_fix' | 'note';
+    /**
+     * Note
+     */
+    note?: string;
+};
+
+/**
+ * FieldReplyOut
+ */
+export type FieldReplyOut = {
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Ticket Number
+     */
+    ticket_number: number;
+};
+
+/**
+ * FieldTaskView
+ */
+export type FieldTaskView = {
+    /**
+     * Ticket Number
+     */
+    ticket_number: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * What
+     */
+    what: string;
+    /**
+     * Priority
+     */
+    priority: string;
+    /**
+     * Priority Reason
+     */
+    priority_reason: string | null;
+    /**
+     * Unit Names
+     */
+    unit_names: Array<string>;
+    /**
+     * Address
+     */
+    address: string | null;
+    /**
+     * Access Notes
+     */
+    access_notes: string | null;
+    /**
+     * Guest First Name
+     */
+    guest_first_name: string | null;
+    /**
+     * Check Out
+     */
+    check_out: string | null;
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Task Title
+     */
+    task_title: string;
+    task_status: TaskStatus;
+    /**
+     * Finished
+     */
+    finished: boolean;
 };
 
 /**
@@ -248,6 +572,10 @@ export type GuestConversation = {
      * Conversation Id
      */
     conversation_id: string;
+    /**
+     * Owner
+     */
+    owner?: 'agent' | 'human';
     /**
      * Messages
      */
@@ -375,6 +703,50 @@ export type HoldRule = {
 export type HoldStatus = 'active' | 'release_proposed' | 'released';
 
 /**
+ * HumanMessageBody
+ */
+export type HumanMessageBody = {
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Suggestion Id
+     */
+    suggestion_id?: string | null;
+    /**
+     * Option Index
+     */
+    option_index?: number | null;
+};
+
+/**
+ * LinkedTicket
+ */
+export type LinkedTicket = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Priority
+     */
+    priority: string;
+};
+
+/**
  * LlmUsage
  */
 export type LlmUsage = {
@@ -394,6 +766,10 @@ export type LlmUsage = {
      * Latency Ms Total
      */
     latency_ms_total: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
 };
 
 /**
@@ -428,7 +804,45 @@ export type LoginResult = {
 /**
  * MessageRole
  */
-export type MessageRole = 'guest' | 'agent' | 'human';
+export type MessageRole = 'guest' | 'agent' | 'human' | 'system';
+
+/**
+ * MetricsSummary
+ */
+export type MetricsSummary = {
+    /**
+     * Tickets Total
+     */
+    tickets_total: number;
+    /**
+     * Resolved By Agent Pct
+     */
+    resolved_by_agent_pct: number;
+    /**
+     * Handoffs
+     */
+    handoffs: number;
+    /**
+     * Suggestion Acceptance Pct
+     */
+    suggestion_acceptance_pct: number | null;
+    /**
+     * Avg Tokens Per Ticket
+     */
+    avg_tokens_per_ticket: number;
+    /**
+     * Avg Cost Per Ticket Usd
+     */
+    avg_cost_per_ticket_usd: number | null;
+    /**
+     * Agent Turn P50 Latency Ms
+     */
+    agent_turn_p50_latency_ms: number | null;
+    /**
+     * Triage
+     */
+    triage: Array<TriageModelStats>;
+};
 
 /**
  * NotificationView
@@ -471,6 +885,68 @@ export type NotificationView = {
      */
     read_at: string | null;
 };
+
+/**
+ * NudgeBody
+ */
+export type NudgeBody = {
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * OutboundOut
+ */
+export type OutboundOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    /**
+     * Ticket Number
+     */
+    ticket_number: number;
+    /**
+     * Reservation Id
+     */
+    reservation_id: string;
+    /**
+     * Guest Name
+     */
+    guest_name: string;
+    /**
+     * Unit Name
+     */
+    unit_name: string;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Text
+     */
+    text: string;
+    status: OutboundStatus;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Decided At
+     */
+    decided_at?: string | null;
+};
+
+/**
+ * OutboundStatus
+ */
+export type OutboundStatus = 'draft' | 'sent' | 'rejected';
 
 /**
  * PlaceHoldIn
@@ -525,12 +1001,84 @@ export type Playbook = {
     case_types: Array<CaseType>;
     emergency: EmergencyPolicy;
     unit_closure: ClosurePolicy;
+    relocation: RelocationPolicy;
 };
 
 /**
  * Priority
  */
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
+
+/**
+ * QueueItem
+ */
+export type QueueItem = {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    /**
+     * Reservation Id
+     */
+    reservation_id: string;
+    /**
+     * Guest Name
+     */
+    guest_name: string | null;
+    /**
+     * Unit Name
+     */
+    unit_name: string | null;
+    owner: ConversationOwner;
+    /**
+     * Owner User Id
+     */
+    owner_user_id: string | null;
+    /**
+     * Score
+     */
+    score: number;
+    /**
+     * Chips
+     */
+    chips: Array<string>;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Last Text
+     */
+    last_text: string | null;
+    /**
+     * Last At
+     */
+    last_at: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string | null;
+};
+
+/**
+ * QueueResponse
+ */
+export type QueueResponse = {
+    /**
+     * Items
+     */
+    items: Array<QueueItem>;
+};
+
+/**
+ * RejectCloseIn
+ */
+export type RejectCloseIn = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
 
 /**
  * ReleaseIn
@@ -540,6 +1088,34 @@ export type ReleaseIn = {
      * Note
      */
     note: string;
+};
+
+/**
+ * RelocationPolicy
+ */
+export type RelocationPolicy = {
+    /**
+     * Candidate Order
+     */
+    candidate_order: Array<string>;
+    /**
+     * Offer
+     */
+    offer: {
+        [key: string]: string;
+    };
+    /**
+     * Downgrade
+     */
+    downgrade: {
+        [key: string]: string;
+    };
+    /**
+     * Checkin Intro
+     */
+    checkin_intro: {
+        [key: string]: string;
+    };
 };
 
 /**
@@ -571,6 +1147,20 @@ export type Role = 'specialist' | 'manager' | 'field';
 export type Scope = 'reservation' | 'unit' | 'multi_unit';
 
 /**
+ * SecondFactorVerify
+ */
+export type SecondFactorVerify = {
+    /**
+     * Challenge Id
+     */
+    challenge_id: string;
+    /**
+     * Code
+     */
+    code: string;
+};
+
+/**
  * SendMessageBody
  */
 export type SendMessageBody = {
@@ -578,6 +1168,10 @@ export type SendMessageBody = {
      * Text
      */
     text: string;
+    /**
+     * Channel
+     */
+    channel?: 'chat' | 'voice';
 };
 
 /**
@@ -616,6 +1210,25 @@ export type StaffMe = {
 };
 
 /**
+ * StaffOut
+ */
+export type StaffOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    role: Role;
+    /**
+     * Team
+     */
+    team: string | null;
+};
+
+/**
  * StateOut
  */
 export type StateOut = {
@@ -623,6 +1236,67 @@ export type StateOut = {
      * Simulated Now
      */
     simulated_now: string | null;
+};
+
+/**
+ * SuggestionOption
+ */
+export type SuggestionOption = {
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Chip
+     */
+    chip: string;
+    /**
+     * Reason
+     */
+    reason?: string;
+};
+
+/**
+ * SuggestionOutcome
+ */
+export type SuggestionOutcome = 'accepted' | 'edited' | 'ignored';
+
+/**
+ * SuggestionView
+ */
+export type SuggestionView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Options
+     */
+    options: Array<SuggestionOption>;
+    outcome?: SuggestionOutcome | null;
+    /**
+     * Chosen Text
+     */
+    chosen_text?: string | null;
+};
+
+/**
+ * TakeoverResponse
+ */
+export type TakeoverResponse = {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    owner: ConversationOwner;
+    /**
+     * Owner User Id
+     */
+    owner_user_id: string | null;
+    /**
+     * Owner Name
+     */
+    owner_name: string | null;
 };
 
 /**
@@ -751,6 +1425,18 @@ export type TicketDetail = {
      */
     unit_held?: boolean;
     /**
+     * Lead Assignee Id
+     */
+    lead_assignee_id?: string | null;
+    /**
+     * Issues
+     */
+    issues?: Array<TicketIssueView>;
+    /**
+     * Overdue
+     */
+    overdue?: boolean;
+    /**
      * Summary
      */
     summary: string;
@@ -785,7 +1471,43 @@ export type TicketDetail = {
 /**
  * TicketEventKind
  */
-export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn' | 'handoff' | 'triage' | 'hold_placed' | 'hold_release_proposed' | 'hold_released' | 'hold_escalated';
+export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'suggestion' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn' | 'handoff' | 'triage' | 'hold_placed' | 'hold_release_proposed' | 'hold_released' | 'hold_escalated' | 'outbound_sent' | 'outbound_rejected' | 'reservation_moved' | 'relocation_offered';
+
+/**
+ * TicketIssueView
+ *
+ * A failure-mode flag on a case, as the board shows it (code plus the text in the case).
+ */
+export type TicketIssueView = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Message
+     */
+    message: string;
+};
+
+/**
+ * TicketPatchIn
+ */
+export type TicketPatchIn = {
+    status?: TicketStatus | null;
+    /**
+     * Assignee User Id
+     */
+    assignee_user_id?: string | null;
+    priority?: Priority | null;
+    /**
+     * Priority Reason
+     */
+    priority_reason?: string | null;
+    /**
+     * Resolution Note
+     */
+    resolution_note?: string | null;
+};
 
 /**
  * TicketStatus
@@ -835,6 +1557,40 @@ export type TicketSummary = {
      * Unit Held
      */
     unit_held?: boolean;
+    /**
+     * Lead Assignee Id
+     */
+    lead_assignee_id?: string | null;
+    /**
+     * Issues
+     */
+    issues?: Array<TicketIssueView>;
+    /**
+     * Overdue
+     */
+    overdue?: boolean;
+};
+
+/**
+ * TriageModelStats
+ */
+export type TriageModelStats = {
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Calls
+     */
+    calls: number;
+    /**
+     * Avg Latency Ms
+     */
+    avg_latency_ms: number | null;
+    /**
+     * Fallback Count
+     */
+    fallback_count: number;
 };
 
 /**
@@ -948,6 +1704,62 @@ export type UnitHoldView = {
 };
 
 /**
+ * UnitOut
+ */
+export type UnitOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Address
+     */
+    address?: string | null;
+    /**
+     * City
+     */
+    city?: string | null;
+    /**
+     * Building
+     */
+    building?: string | null;
+};
+
+/**
+ * UnitReservationOut
+ */
+export type UnitReservationOut = {
+    /**
+     * Reservation Id
+     */
+    reservation_id: string;
+    /**
+     * Guest Name
+     */
+    guest_name: string;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Check In
+     */
+    check_in: string;
+    /**
+     * Check Out
+     */
+    check_out: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
  * ValidationError
  */
 export type ValidationError = {
@@ -975,6 +1787,28 @@ export type ValidationError = {
     };
 };
 
+/**
+ * VoiceTokenResult
+ */
+export type VoiceTokenResult = {
+    /**
+     * Token
+     */
+    token: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Voice Id
+     */
+    voice_id: string;
+    /**
+     * Language
+     */
+    language: 'en' | 'de';
+};
+
 export type LoginData = {
     body: LoginRequest;
     path?: never;
@@ -999,6 +1833,31 @@ export type LoginResponses = {
 };
 
 export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LoginVerifyData = {
+    body: SecondFactorVerify;
+    path?: never;
+    query?: never;
+    url: '/api/auth/login/verify';
+};
+
+export type LoginVerifyErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LoginVerifyError = LoginVerifyErrors[keyof LoginVerifyErrors];
+
+export type LoginVerifyResponses = {
+    /**
+     * Successful Response
+     */
+    200: LoginResult;
+};
+
+export type LoginVerifyResponse = LoginVerifyResponses[keyof LoginVerifyResponses];
 
 export type LogoutData = {
     body?: never;
@@ -1224,6 +2083,204 @@ export type GetTicketResponses = {
 
 export type GetTicketResponse = GetTicketResponses[keyof GetTicketResponses];
 
+export type UpdateTicketData = {
+    body: TicketPatchIn;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}';
+};
+
+export type UpdateTicketErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateTicketError = UpdateTicketErrors[keyof UpdateTicketErrors];
+
+export type UpdateTicketResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketDetail;
+};
+
+export type UpdateTicketResponse = UpdateTicketResponses[keyof UpdateTicketResponses];
+
+export type ConfirmTicketCloseData = {
+    body: ConfirmCloseIn;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}/confirm-close';
+};
+
+export type ConfirmTicketCloseErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConfirmTicketCloseError = ConfirmTicketCloseErrors[keyof ConfirmTicketCloseErrors];
+
+export type ConfirmTicketCloseResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketDetail;
+};
+
+export type ConfirmTicketCloseResponse = ConfirmTicketCloseResponses[keyof ConfirmTicketCloseResponses];
+
+export type RejectTicketCloseData = {
+    body: RejectCloseIn;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}/reject-close';
+};
+
+export type RejectTicketCloseErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RejectTicketCloseError = RejectTicketCloseErrors[keyof RejectTicketCloseErrors];
+
+export type RejectTicketCloseResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketDetail;
+};
+
+export type RejectTicketCloseResponse = RejectTicketCloseResponses[keyof RejectTicketCloseResponses];
+
+export type SimulateFieldReplyData = {
+    body: FieldReplyIn;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}/field-reply';
+};
+
+export type SimulateFieldReplyErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SimulateFieldReplyError = SimulateFieldReplyErrors[keyof SimulateFieldReplyErrors];
+
+export type SimulateFieldReplyResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketDetail;
+};
+
+export type SimulateFieldReplyResponse = SimulateFieldReplyResponses[keyof SimulateFieldReplyResponses];
+
+export type GetFieldTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/field/tasks/{token}';
+};
+
+export type GetFieldTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetFieldTaskError = GetFieldTaskErrors[keyof GetFieldTaskErrors];
+
+export type GetFieldTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: FieldTaskView;
+};
+
+export type GetFieldTaskResponse = GetFieldTaskResponses[keyof GetFieldTaskResponses];
+
+export type ReplyFieldTaskData = {
+    body: FieldReplyIn;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/field/tasks/{token}/reply';
+};
+
+export type ReplyFieldTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReplyFieldTaskError = ReplyFieldTaskErrors[keyof ReplyFieldTaskErrors];
+
+export type ReplyFieldTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: FieldReplyOut;
+};
+
+export type ReplyFieldTaskResponse = ReplyFieldTaskResponses[keyof ReplyFieldTaskResponses];
+
+export type ListStaffData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/staff';
+};
+
+export type ListStaffResponses = {
+    /**
+     * Response Liststaff
+     *
+     * Successful Response
+     */
+    200: Array<StaffOut>;
+};
+
+export type ListStaffResponse = ListStaffResponses[keyof ListStaffResponses];
+
 export type ListNotificationsData = {
     body?: never;
     path?: never;
@@ -1428,6 +2485,197 @@ export type UnitAvailabilityResponses = {
 
 export type UnitAvailabilityResponse = UnitAvailabilityResponses[keyof UnitAvailabilityResponses];
 
+export type ListUnitsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/units';
+};
+
+export type ListUnitsResponses = {
+    /**
+     * Response Listunits
+     *
+     * Successful Response
+     */
+    200: Array<UnitOut>;
+};
+
+export type ListUnitsResponse = ListUnitsResponses[keyof ListUnitsResponses];
+
+export type ListUnitReservationsData = {
+    body?: never;
+    path: {
+        /**
+         * Unit Id
+         */
+        unit_id: string;
+    };
+    query?: never;
+    url: '/api/units/{unit_id}/reservations';
+};
+
+export type ListUnitReservationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListUnitReservationsError = ListUnitReservationsErrors[keyof ListUnitReservationsErrors];
+
+export type ListUnitReservationsResponses = {
+    /**
+     * Response Listunitreservations
+     *
+     * Successful Response
+     */
+    200: Array<UnitReservationOut>;
+};
+
+export type ListUnitReservationsResponse = ListUnitReservationsResponses[keyof ListUnitReservationsResponses];
+
+export type CloseUnitData = {
+    body: ClosureIn;
+    path: {
+        /**
+         * Unit Id
+         */
+        unit_id: string;
+    };
+    query?: never;
+    url: '/api/units/{unit_id}/closures';
+};
+
+export type CloseUnitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CloseUnitError = CloseUnitErrors[keyof CloseUnitErrors];
+
+export type CloseUnitResponses = {
+    /**
+     * Successful Response
+     */
+    201: ClosureOut;
+};
+
+export type CloseUnitResponse = CloseUnitResponses[keyof CloseUnitResponses];
+
+export type ListOutboundData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: OutboundStatus | null;
+    };
+    url: '/api/outbound';
+};
+
+export type ListOutboundErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListOutboundError = ListOutboundErrors[keyof ListOutboundErrors];
+
+export type ListOutboundResponses = {
+    /**
+     * Response Listoutbound
+     *
+     * Successful Response
+     */
+    200: Array<OutboundOut>;
+};
+
+export type ListOutboundResponse = ListOutboundResponses[keyof ListOutboundResponses];
+
+export type ApproveOutboundData = {
+    /**
+     * Body
+     */
+    body?: ApproveIn | null;
+    path: {
+        /**
+         * Outbound Id
+         */
+        outbound_id: string;
+    };
+    query?: never;
+    url: '/api/outbound/{outbound_id}/approve';
+};
+
+export type ApproveOutboundErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ApproveOutboundError = ApproveOutboundErrors[keyof ApproveOutboundErrors];
+
+export type ApproveOutboundResponses = {
+    /**
+     * Successful Response
+     */
+    200: OutboundOut;
+};
+
+export type ApproveOutboundResponse = ApproveOutboundResponses[keyof ApproveOutboundResponses];
+
+export type RejectOutboundData = {
+    body?: never;
+    path: {
+        /**
+         * Outbound Id
+         */
+        outbound_id: string;
+    };
+    query?: never;
+    url: '/api/outbound/{outbound_id}/reject';
+};
+
+export type RejectOutboundErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RejectOutboundError = RejectOutboundErrors[keyof RejectOutboundErrors];
+
+export type RejectOutboundResponses = {
+    /**
+     * Successful Response
+     */
+    200: OutboundOut;
+};
+
+export type RejectOutboundResponse = RejectOutboundResponses[keyof RejectOutboundResponses];
+
+export type MetricsSummaryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/metrics/summary';
+};
+
+export type MetricsSummaryResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetricsSummary;
+};
+
+export type MetricsSummaryResponse = MetricsSummaryResponses[keyof MetricsSummaryResponses];
+
 export type DemoStateData = {
     body?: never;
     path?: never;
@@ -1498,6 +2746,218 @@ export type DemoAdvanceResponses = {
 };
 
 export type DemoAdvanceResponse = DemoAdvanceResponses[keyof DemoAdvanceResponses];
+
+export type VoiceTokenData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/voice/token';
+};
+
+export type VoiceTokenResponses = {
+    /**
+     * Successful Response
+     */
+    200: VoiceTokenResult;
+};
+
+export type VoiceTokenResponse = VoiceTokenResponses[keyof VoiceTokenResponses];
+
+export type ConsoleQueueData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/console/queue';
+};
+
+export type ConsoleQueueResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueueResponse;
+};
+
+export type ConsoleQueueResponse = ConsoleQueueResponses[keyof ConsoleQueueResponses];
+
+export type GetConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}';
+};
+
+export type GetConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetConversationError = GetConversationErrors[keyof GetConversationErrors];
+
+export type GetConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationDetail;
+};
+
+export type GetConversationResponse = GetConversationResponses[keyof GetConversationResponses];
+
+export type ConversationContextData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}/context';
+};
+
+export type ConversationContextErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConversationContextError = ConversationContextErrors[keyof ConversationContextErrors];
+
+export type ConversationContextResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationContext;
+};
+
+export type ConversationContextResponse = ConversationContextResponses[keyof ConversationContextResponses];
+
+export type TakeoverData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}/takeover';
+};
+
+export type TakeoverErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TakeoverError = TakeoverErrors[keyof TakeoverErrors];
+
+export type TakeoverResponses = {
+    /**
+     * Successful Response
+     */
+    200: TakeoverResponse;
+};
+
+export type TakeoverResponse2 = TakeoverResponses[keyof TakeoverResponses];
+
+export type ReleaseData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}/release';
+};
+
+export type ReleaseErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReleaseError = ReleaseErrors[keyof ReleaseErrors];
+
+export type ReleaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: TakeoverResponse;
+};
+
+export type ReleaseResponse = ReleaseResponses[keyof ReleaseResponses];
+
+export type NudgeAgentData = {
+    body: NudgeBody;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}/nudge';
+};
+
+export type NudgeAgentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type NudgeAgentError = NudgeAgentErrors[keyof NudgeAgentErrors];
+
+export type NudgeAgentResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConsoleMessage;
+};
+
+export type NudgeAgentResponse = NudgeAgentResponses[keyof NudgeAgentResponses];
+
+export type SendHumanMessageData = {
+    body: HumanMessageBody;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}/messages';
+};
+
+export type SendHumanMessageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SendHumanMessageError = SendHumanMessageErrors[keyof SendHumanMessageErrors];
+
+export type SendHumanMessageResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConsoleMessage;
+};
+
+export type SendHumanMessageResponse = SendHumanMessageResponses[keyof SendHumanMessageResponses];
 
 export type HealthData = {
     body?: never;

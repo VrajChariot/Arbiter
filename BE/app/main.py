@@ -13,8 +13,27 @@ from app.adapters.gemini.llm import GeminiLLM
 from app.adapters.mail.notifier import MailpitNotifier
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
 from app.adapters.tavily.lookup import TavilyWebLookup
-from app.api import auth, demo, guest, guest_auth, notifications, playbook, tickets, unit_holds, ws
+from app.adapters.vonage.verify import VonageVerify
+from app.api import (
+    auth,
+    console,
+    demo,
+    field,
+    guest,
+    guest_auth,
+    metrics,
+    notifications,
+    outbound,
+    playbook,
+    staff,
+    tickets,
+    unit_holds,
+    units,
+    voice,
+    ws,
+)
 from app.api.demo import DemoState
+from app.auth.challenges import ChallengeStore
 from app.auth.ratelimit import (
     GUEST_MESSAGE_WINDOW_S,
     GUEST_MESSAGES,
@@ -25,6 +44,7 @@ from app.auth.ratelimit import (
 from app.config import get_settings
 from app.realtime.hub import Hub
 from app.runtime.scheduler import run_scheduler
+from app.security.headers import SecurityHeadersMiddleware
 from app.use_cases.replay import snapshot_at
 
 
@@ -36,6 +56,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.clock = SimulatedClock(snapshot_at()) if settings.demo_mode else SystemClock()
     app.state.login_limiter = RateLimiter(LOGIN_ATTEMPTS, LOGIN_WINDOW_S)
     app.state.guest_message_limiter = RateLimiter(GUEST_MESSAGES, GUEST_MESSAGE_WINDOW_S)
+    app.state.challenges = ChallengeStore()
+    app.state.second_factor = (
+        VonageVerify(
+            api_key=settings.vonage_api_key,
+            api_secret=settings.vonage_api_secret,
+            brand=settings.vonage_brand,
+        )
+        if settings.two_factor_provider == "vonage"
+        else None
+    )
     app.state.demo = DemoState() if settings.demo_mode else None
     path = Path(settings.playbook_path)
     app.state.playbook = YamlPlaybookProvider(path if path.is_absolute() else BE_ROOT / path)
@@ -64,20 +94,30 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     yield
     if scheduler is not None:
         scheduler.cancel()
+    if isinstance(app.state.second_factor, VonageVerify):
+        await app.state.second_factor.aclose()
 
 
 BE_ROOT = Path(__file__).resolve().parent.parent
 
 app = FastAPI(title="Arbiter API", lifespan=lifespan)
+app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(auth.router)
 app.include_router(guest_auth.router)
 app.include_router(playbook.router)
 app.include_router(guest.router)
 app.include_router(tickets.router)
+app.include_router(field.router)
+app.include_router(staff.router)
 app.include_router(notifications.router)
 app.include_router(unit_holds.router)
+app.include_router(units.router)
+app.include_router(outbound.router)
+app.include_router(metrics.router)
 app.include_router(ws.router)
 app.include_router(demo.router)
+app.include_router(voice.router)
+app.include_router(console.router)
 
 
 class Health(BaseModel):

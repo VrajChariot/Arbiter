@@ -19,6 +19,7 @@ class LLMResult[T: BaseModel]:
     input_tokens: int
     output_tokens: int
     latency_ms: int
+    cost_usd: float | None = None
 
 
 class LLM(Protocol):

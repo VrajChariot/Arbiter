@@ -474,7 +474,7 @@ async def test_owner_line_names_the_guest_owner_not_the_guest(db, store, playboo
         now,
     )
     ticket_id = result.created[0]
-    detail = await get_ticket(db, ticket_id, playbook)
+    detail = await get_ticket(db, ticket_id, playbook, now=now)
     assert detail is not None and detail.owner_line.endswith(f"Guest: {NOT_DECIDED}")
 
     owner = User(
@@ -489,7 +489,7 @@ async def test_owner_line_names_the_guest_owner_not_the_guest(db, store, playboo
     ticket = await db.get(Ticket, ticket_id)
     ticket.guest_owner_user_id = owner.id
     await db.commit()
-    detail = await get_ticket(db, ticket_id, playbook)
+    detail = await get_ticket(db, ticket_id, playbook, now=now)
     assert detail is not None and detail.owner_line.endswith(f"Guest: {owner.name}")
     assert "Anna" not in detail.owner_line
 
@@ -575,7 +575,7 @@ async def test_events_come_back_in_write_order(db, store, playbook, now):
     causes = [f"note {i}" for i in range(6)]
     for cause in causes:
         await store.apply([UpdateCase(ticket_id=ticket_id, note=cause, cause=cause)], now)
-    detail = await get_ticket(db, ticket_id, playbook)
+    detail = await get_ticket(db, ticket_id, playbook, now=now)
     assert detail is not None
     updated = [e.cause for e in detail.events if e.kind is TicketEventKind.updated]
     assert updated == causes

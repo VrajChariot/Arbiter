@@ -1,31 +1,97 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { DndContext, PointerSensor, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { listTickets } from '@/client/sdk.gen'
-import type { TicketSummary } from '@/client/types.gen'
+import { listStaff, listTickets, updateTicket } from '@/client/sdk.gen'
+import type { TicketStatus, TicketSummary } from '@/client/types.gen'
 import { errorMessage } from '@/lib/api'
 import { t, type Lang } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { TicketCard } from './TicketCard'
 import { TicketDrawer } from './TicketDrawer'
 import { COLUMNS, DONE_PREVIEW, groupTickets, type ColumnKey } from './labels'
-import { ticketKeys } from './queries'
+import { staffKeys, ticketKeys } from './queries'
 
 /** Staff chrome is English for G1; guest-facing text follows the guest's language. */
 const LANG: Lang = 'en'
 
+/** Columns a card may be dropped into. Done and Proposed close are reached by confirm / propose only. */
+const DROP_TARGET: Partial<Record<ColumnKey, TicketStatus>> = {
+  open: 'open',
+  in_progress: 'in_progress',
+  waiting: 'waiting',
+}
+const DRAGGABLE: TicketStatus[] = ['open', 'in_progress', 'waiting']
+
 export function BoardPage() {
   const [params, setParams] = useSearchParams()
   const ticketId = params.get('ticket')
+  const qc = useQueryClient()
   const tickets = useQuery({
     queryKey: ticketKeys.list(),
     queryFn: async () => (await listTickets({ throwOnError: true })).data,
     retry: false,
   })
+  const staff = useQuery({
+    queryKey: staffKeys.list(),
+    queryFn: async () => (await listStaff({ throwOnError: true })).data,
+    retry: false,
+  })
   const [showAllDone, setShowAllDone] = useState(false)
+  const [team, setTeam] = useState('')
+  const [assignee, setAssignee] = useState('')
+  const [dropError, setDropError] = useState<string | null>(null)
 
-  const groups = useMemo(() => groupTickets(tickets.data ?? []), [tickets.data])
+  const teams = useMemo(
+    () => [...new Set((tickets.data ?? []).map((ticket) => ticket.team))].sort(),
+    [tickets.data],
+  )
+  const visible = useMemo(
+    () =>
+      (tickets.data ?? []).filter(
+        (ticket) =>
+          (!team || ticket.team === team) && (!assignee || ticket.lead_assignee_id === assignee),
+      ),
+    [tickets.data, team, assignee],
+  )
+  const groups = useMemo(() => groupTickets(visible), [visible])
+
+  const move = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: TicketStatus }) =>
+      (await updateTicket({ path: { ticket_id: id }, body: { status }, throwOnError: true })).data,
+    onMutate: async ({ id, status }) => {
+      await qc.cancelQueries({ queryKey: ticketKeys.list() })
+      const before = qc.getQueryData<TicketSummary[]>(ticketKeys.list())
+      qc.setQueryData<TicketSummary[]>(ticketKeys.list(), (old) =>
+        old?.map((ticket) => (ticket.id === id ? { ...ticket, status } : ticket)),
+      )
+      return { before }
+    },
+    onError: (error, _vars, context) => {
+      if (context?.before) qc.setQueryData(ticketKeys.list(), context.before)
+      setDropError(errorMessage(error, t(LANG, 'board.dropFailed')))
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ticketKeys.all }),
+  })
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+
+  const onDragEnd = (event: DragEndEvent) => {
+    if (!event.over) return
+    const target = event.over.id as ColumnKey
+    const ticket = (tickets.data ?? []).find((item) => item.id === String(event.active.id))
+    if (!ticket) return
+    const status = DROP_TARGET[target]
+    if (!status) {
+      setDropError(t(LANG, 'board.dropBlocked'))
+      return
+    }
+    if (ticket.status === status) return
+    setDropError(null)
+    move.mutate({ id: ticket.id, status })
+  }
 
   const closeDrawer = () =>
     setParams(
@@ -40,61 +106,103 @@ export function BoardPage() {
   return (
     <>
       <div inert={ticketId ? true : undefined} className="flex flex-col gap-6">
-      <header className="flex items-baseline justify-between gap-4">
-        <h1 className="t-display-32">{t(LANG, 'board.title')}</h1>
+        <header className="flex flex-wrap items-baseline justify-between gap-4">
+          <h1 className="t-display-32">{t(LANG, 'board.title')}</h1>
+          {tickets.data && tickets.data.length > 0 && (
+            <span className="t-sans-14 text-foreground/70">{tickets.data.length}</span>
+          )}
+        </header>
+
         {tickets.data && tickets.data.length > 0 && (
-          <span className="t-sans-14 text-foreground/70">{tickets.data.length}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="t-sans-14 flex items-center gap-2">
+              <span className="text-foreground/70">{t(LANG, 'board.filter.team')}</span>
+              <select
+                value={team}
+                onChange={(e) => setTeam(e.target.value)}
+                className="t-sans-14 rounded-card border border-border bg-background p-2 text-foreground"
+              >
+                <option value="">{t(LANG, 'board.filter.all')}</option>
+                {teams.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="t-sans-14 flex items-center gap-2">
+              <span className="text-foreground/70">{t(LANG, 'board.filter.assignee')}</span>
+              <select
+                value={assignee}
+                onChange={(e) => setAssignee(e.target.value)}
+                className="t-sans-14 rounded-card border border-border bg-background p-2 text-foreground"
+              >
+                <option value="">{t(LANG, 'board.filter.all')}</option>
+                {(staff.data ?? []).map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         )}
-      </header>
 
-      {tickets.isError && !tickets.data && (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="t-sans-14">
-            {errorMessage(tickets.error, t(LANG, 'error.generic'))}
+        {dropError && (
+          <p role="alert" className="t-sans-14 rounded-card border border-border bg-card p-3">
+            {dropError}
           </p>
-          <Button variant="secondary" onClick={() => void tickets.refetch()}>
-            {t(LANG, 'tryAgain')}
-          </Button>
-        </div>
-      )}
+        )}
 
-      {tickets.isPending && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5" aria-busy="true">
-          {COLUMNS.map((c) => (
-            <Skeleton key={c.key} className="h-48 w-full" />
-          ))}
-        </div>
-      )}
+        {tickets.isError && !tickets.data && (
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="t-sans-14">
+              {errorMessage(tickets.error, t(LANG, 'error.generic'))}
+            </p>
+            <Button variant="secondary" onClick={() => void tickets.refetch()}>
+              {t(LANG, 'tryAgain')}
+            </Button>
+          </div>
+        )}
 
-      {tickets.data && tickets.data.length === 0 && (
-        <p className="t-display-20 py-12 text-center text-foreground/70">{t(LANG, 'board.empty')}</p>
-      )}
+        {tickets.isPending && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5" aria-busy="true">
+            {COLUMNS.map((c) => (
+              <Skeleton key={c.key} className="h-48 w-full" />
+            ))}
+          </div>
+        )}
 
-      {tickets.data && tickets.data.length > 0 && (
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-3 xl:grid-cols-5">
-          {COLUMNS.map((column) => {
-            const all = groups[column.key]
-            const capped = column.key === 'done' && !showAllDone && all.length > DONE_PREVIEW
-            return (
-              <Column
-                key={column.key}
-                columnKey={column.key}
-                count={all.length}
-                tickets={capped ? all.slice(0, DONE_PREVIEW) : all}
-                activeId={ticketId}
-                footer={
-                  capped ? (
-                    <Button variant="secondary" onClick={() => setShowAllDone(true)} className="w-full">
-                      {t(LANG, 'board.showAll')}
-                    </Button>
-                  ) : null
-                }
-              />
-            )
-          })}
-        </div>
-      )}
+        {tickets.data && tickets.data.length === 0 && (
+          <p className="t-display-20 py-12 text-center text-foreground/70">{t(LANG, 'board.empty')}</p>
+        )}
 
+        {tickets.data && tickets.data.length > 0 && (
+          <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-3 xl:grid-cols-5">
+              {COLUMNS.map((column) => {
+                const all = groups[column.key]
+                const capped = column.key === 'done' && !showAllDone && all.length > DONE_PREVIEW
+                return (
+                  <Column
+                    key={column.key}
+                    columnKey={column.key}
+                    count={all.length}
+                    tickets={capped ? all.slice(0, DONE_PREVIEW) : all}
+                    activeId={ticketId}
+                    footer={
+                      capped ? (
+                        <Button variant="secondary" onClick={() => setShowAllDone(true)} className="w-full">
+                          {t(LANG, 'board.showAll')}
+                        </Button>
+                      ) : null
+                    }
+                  />
+                )
+              })}
+            </div>
+          </DndContext>
+        )}
       </div>
       {ticketId && <TicketDrawer key={ticketId} ticketId={ticketId} lang={LANG} onClose={closeDrawer} />}
     </>
@@ -114,8 +222,16 @@ function Column({
   activeId: string | null
   footer: ReactNode
 }) {
+  const { setNodeRef, isOver } = useDroppable({ id: columnKey })
   return (
-    <section aria-labelledby={`col-${columnKey}`} className="flex min-w-0 flex-col gap-3">
+    <section
+      ref={setNodeRef}
+      aria-labelledby={`col-${columnKey}`}
+      className={cn(
+        'flex min-w-0 flex-col gap-3 rounded-card transition-colors',
+        isOver && DROP_TARGET[columnKey] && 'bg-card ring-2 ring-ring',
+      )}
+    >
       <h2 id={`col-${columnKey}`} className="t-sans-12uc flex items-center justify-between text-foreground/70">
         <span>{t(LANG, `board.column.${columnKey}`)}</span>
         <span>{count}</span>
@@ -128,7 +244,12 @@ function Column({
         <ul className="flex flex-col gap-3">
           {tickets.map((ticket) => (
             <li key={ticket.id}>
-              <TicketCard ticket={ticket} lang={LANG} active={activeId === ticket.id} />
+              <TicketCard
+                ticket={ticket}
+                lang={LANG}
+                active={activeId === ticket.id}
+                draggable={DRAGGABLE.includes(ticket.status)}
+              />
             </li>
           ))}
         </ul>

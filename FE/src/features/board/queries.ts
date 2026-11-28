@@ -4,3 +4,8 @@ export const ticketKeys = {
   list: () => ['tickets', 'list'] as const,
   detail: (ticketId: string) => ['tickets', 'detail', ticketId] as const,
 }
+
+/** Staff and field users, shared by the board filters and the assignee picker. */
+export const staffKeys = {
+  list: () => ['staff', 'list'] as const,
+}

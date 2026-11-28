@@ -75,6 +75,7 @@ async def test_board_lists_case_with_what_why_and_usage(client, db, marco, playb
         "input_tokens": 120,
         "output_tokens": 30,
         "latency_ms_total": 7,
+        "cost_usd": None,
     }
     assert any(e["kind"] == "agent_turn" for e in body["events"])
 

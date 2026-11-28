@@ -5,6 +5,7 @@ from typing import Any
 from google import genai
 from google.genai import types
 
+from app.adapters.gemini.prices import cost_usd
 from app.ports.llm import LLMError, LLMResult, T, Tier
 
 
@@ -55,10 +56,13 @@ class GeminiLLM:
         except Exception as e:  # any vendor or parsing failure is one error class for callers
             raise LLMError(f"{type(e).__name__}: {str(e)[:200]}") from e
         usage = response.usage_metadata
+        input_tokens = (usage.prompt_token_count or 0) if usage else 0
+        output_tokens = (usage.candidates_token_count or 0) if usage else 0
         return LLMResult(
             value=value,
             model=model,
-            input_tokens=(usage.prompt_token_count or 0) if usage else 0,
-            output_tokens=(usage.candidates_token_count or 0) if usage else 0,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
             latency_ms=int((time.perf_counter() - started) * 1000),
+            cost_usd=cost_usd(model, input_tokens, output_tokens),
         )

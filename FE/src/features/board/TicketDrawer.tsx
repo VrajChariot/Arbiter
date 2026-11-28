@@ -11,6 +11,7 @@ import { t, type Lang } from '@/lib/i18n'
 import { exactTime, humanize, relativeTime } from './format'
 import { priorityKey, priorityTone, statusKey, statusTone, taskKey, taskTone } from './labels'
 import { ticketKeys } from './queries'
+import { TicketActions } from './TicketActions'
 import { UnitHolds } from './UnitHolds'
 
 type Props = { ticketId: string; lang: Lang; onClose: () => void }
@@ -177,6 +178,10 @@ function TicketBody({ ticket, lang }: { ticket: TicketDetail; lang: Lang }) {
 
       {ticket.resolution_note && <Section label={t(lang, 'drawer.resolution')}>{ticket.resolution_note}</Section>}
 
+      <Section label={t(lang, 'actions.title')}>
+        <TicketActions ticket={ticket} lang={lang} />
+      </Section>
+
       {ticket.unit_holds.length > 0 && (
         <Section label={t(lang, 'board.holdTitle')}>
           <UnitHolds holds={ticket.unit_holds} lang={lang} />
@@ -213,6 +218,13 @@ function TicketBody({ ticket, lang }: { ticket: TicketDetail; lang: Lang }) {
                 ms: String(ticket.llm.latency_ms_total),
               })}
         </p>
+        {ticket.llm.calls > 0 && (
+          <p>
+            {ticket.llm.cost_usd === null
+              ? t(lang, 'drawer.notMeasured')
+              : t(lang, 'drawer.estCost', { usd: ticket.llm.cost_usd.toFixed(4) })}
+          </p>
+        )}
       </Section>
     </div>
   )

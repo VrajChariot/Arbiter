@@ -7,18 +7,21 @@ from app.ports.llm import LLM
 
 SYSTEM = (
     "You classify one message for a property-management back office. Answer every question "
-    "using only the listed options. Return JSON {answers: {<key>: {value, confidence}}}; "
+    "using only the listed options. Return JSON {answers: [{key, value, confidence}]}; "
     'confidence is 0..1. For yes/no questions value is "true" or "false".'
 )
 
 
 class _AnswerOut(BaseModel):
+    key: str
     value: str
     confidence: float
 
 
 class _Out(BaseModel):
-    answers: dict[str, _AnswerOut]
+    # A list, not a dict: a dict schema emits `additionalProperties`, which the Gemini
+    # Developer API rejects in response_schema.
+    answers: list[_AnswerOut]
 
 
 def _describe(key: str, q: Q) -> str:
@@ -45,8 +48,9 @@ class FlashClassifier:
             tier="fast", system=SYSTEM, prompt=prompt, schema=_Out
         )
         answers: dict[str, Answer] = {}
+        by_key = {a.key: a for a in result.value.answers}
         for key, q in questions.items():
-            out = result.value.answers.get(key)
+            out = by_key.get(key)
             if out is None:
                 raise ValueError(f"model returned no answer for {key}")
             value: str | bool
@@ -64,6 +68,8 @@ class FlashClassifier:
             model=result.model,
             latency_ms=int((time.perf_counter() - started) * 1000),
             input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            cost_usd=result.cost_usd,
         )
 
 

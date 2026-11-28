@@ -21,6 +21,7 @@ from pathlib import Path  # noqa: E402
 from app.adapters.clock import SystemClock  # noqa: E402
 from app.adapters.db.models import Base  # noqa: E402
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider  # noqa: E402
+from app.auth.challenges import ChallengeStore  # noqa: E402
 from app.auth.ratelimit import (  # noqa: E402
     GUEST_MESSAGE_WINDOW_S,
     GUEST_MESSAGES,
@@ -32,7 +33,7 @@ from app.db import get_db  # noqa: E402
 from app.domain.playbook import Playbook  # noqa: E402
 from app.main import app  # noqa: E402
 from app.realtime.hub import Hub  # noqa: E402
-from tests.fakes import FakeLLM, FakeWebLookup, RecordingNotifier  # noqa: E402
+from tests.fakes import FakeClassifier, FakeLLM, FakeWebLookup, RecordingNotifier  # noqa: E402
 
 PLAYBOOK_PATH = Path(__file__).resolve().parents[1] / "playbook" / "playbook.yaml"
 
@@ -78,7 +79,10 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:
     app.state.hub = Hub()
     app.state.login_limiter = RateLimiter(LOGIN_ATTEMPTS, LOGIN_WINDOW_S)
     app.state.guest_message_limiter = RateLimiter(GUEST_MESSAGES, GUEST_MESSAGE_WINDOW_S)
+    app.state.challenges = ChallengeStore()
+    app.state.second_factor = None
     app.state.llm = FakeLLM()
+    app.state.classifier = FakeClassifier([])
     app.state.web_lookup = FakeWebLookup()
     app.state.notifier = RecordingNotifier()
     app.state.clock = SystemClock()

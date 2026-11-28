@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -69,6 +70,8 @@ async def apply_staff(db: AsyncSession, users: list[SeedUser], password_hash: st
             if u.role is Role.field
             else func.coalesce(User.password_hash, stmt.excluded.password_hash)
         )
+        # A phone from the data pack is authoritative; otherwise keep the one set by `set-phone`.
+        set_["phone"] = func.coalesce(stmt.excluded.phone, User.phone)
         await db.execute(stmt.on_conflict_do_update(index_elements=["email"], set_=set_))
         if prior is not None and u.role is Role.field and prior.role is not Role.field:
             await sessions.revoke_for_user(db, prior.id)
@@ -118,6 +121,27 @@ async def import_arbio_cmd() -> int:
         f"inbound_emails={result['inbound_emails']} "
         f"orphans={result['orphans']}"
     )
+    return 0
+
+
+PHONE_RE = re.compile(r"^\+[1-9]\d{6,14}$")
+
+
+async def set_phone_cmd(email: str, phone: str) -> int:
+    """Sets the 2FA phone (E.164). Never invents numbers: the operator supplies it."""
+    phone = phone.strip().replace(" ", "")
+    if not PHONE_RE.match(phone):
+        print("phone must be E.164, e.g. +4915112345678", file=sys.stderr)
+        return 1
+    async with SessionLocal() as db:
+        result = await db.execute(
+            update(User).where(User.email == email.strip().lower()).values(phone=phone)
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            print(f"no staff user {email}", file=sys.stderr)
+            return 1
+        await db.commit()
+    print(f"phone set for {email.strip().lower()}")
     return 0
 
 
@@ -247,6 +271,9 @@ def main() -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("seed-staff")
     sub.add_parser("import-arbio")
+    phone_cmd = sub.add_parser("set-phone", help="set a staff member's phone for 2FA (E.164)")
+    phone_cmd.add_argument("email")
+    phone_cmd.add_argument("phone", help="E.164, e.g. +4915112345678")
     sub.add_parser("smoke")
     links = sub.add_parser("issue-guest-links")
     links.add_argument("--limit", type=int, default=10)
@@ -274,6 +301,8 @@ def main() -> int:
                 return await run_smoke(path if path.is_absolute() else BE_ROOT / path)
             if args.cmd == "import-arbio":
                 return await import_arbio_cmd()
+            if args.cmd == "set-phone":
+                return await set_phone_cmd(args.email, args.phone)
             if args.cmd == "replay":
                 return await replay_cmd(
                     args.situation,

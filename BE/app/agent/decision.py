@@ -36,6 +36,9 @@ class AgentDecision(BaseModel):
     confidence: float = 0.9  # 0.0 to 1.0 confidence in category and case_type_id
     guest_frustration: float = 0.0  # 0.0 (calm) to 1.0 (very frustrated)
     needs_human: bool = False  # true when playbook escalate_when matches or a person must take over
+    needs_relocation: bool = False  # true when the flat must change (defect, closure)
+    relocation_accepted: bool = False  # true only when the guest clearly says yes to the offer
+    downgrade_accepted: bool = False  # true only when the guest clearly accepts a smaller flat
     handoff_reason: str = ""  # one-line reason when handing to a person, else ""
     tried: str = ""  # one line: what the agent checked or told the guest so far
     recommendation: str = ""  # one line: concrete next step for the colleague taking over

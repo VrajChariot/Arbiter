@@ -21,6 +21,7 @@ from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
 from app.ports.tickets import ApplyResult
 from app.realtime.hub import Hub
 from app.use_cases.assign import assign_tasks
+from app.use_cases.field import assignment_items
 from app.use_cases.handle_guest_message import _lock_turn, handle_guest_message
 from app.use_cases.holds import place_holds_for_case
 
@@ -67,6 +68,8 @@ class _Call:
     input_tokens: int
     fallback: bool
     error: str | None = None
+    output_tokens: int = 0
+    cost_usd: float | None = None
 
 
 @dataclass
@@ -96,6 +99,22 @@ def _category(value: str, confidence: float) -> str:
     if confidence < CATEGORY_CONFIDENCE_FLOOR:
         return "needs_human"
     return value
+
+
+def _usage(calls: list[_Call]) -> dict[str, object]:
+    """Totals of one ingest's model calls, stored as the data of its triage row."""
+    costs = [c.cost_usd for c in calls if c.cost_usd is not None]
+    errors = [c.error for c in calls if c.error]
+    return {
+        "model": ", ".join(dict.fromkeys(c.model for c in calls if c.model)),
+        "calls": len(calls),
+        "latency_ms": sum(c.latency_ms for c in calls),
+        "input_tokens": sum(c.input_tokens for c in calls),
+        "output_tokens": sum(c.output_tokens for c in calls),
+        "cost_usd": round(sum(costs), 10) if costs else None,
+        "fallback": any(c.fallback for c in calls),
+        "error": errors[0] if errors else None,
+    }
 
 
 async def _partner_analysis(
@@ -132,6 +151,8 @@ async def _partner_analysis(
                 model=cls.model,
                 latency_ms=cls.latency_ms,
                 input_tokens=cls.input_tokens,
+                output_tokens=cls.output_tokens,
+                cost_usd=cls.cost_usd,
                 fallback=cls.fallback,
             )
         )
@@ -163,6 +184,8 @@ async def _partner_analysis(
                 model=result.model,
                 latency_ms=result.latency_ms,
                 input_tokens=result.input_tokens,
+                output_tokens=result.output_tokens,
+                cost_usd=result.cost_usd,
                 fallback=False,
             )
         )
@@ -360,10 +383,12 @@ async def ingest_event(
     flags = [*applied.flags, *hold_flags]
 
     ticket_ids = sorted(set(applied.touched) | set(created), key=str)
-    await assign_tasks(db, ticket_ids, now=now)
+    assigned = await assign_tasks(db, ticket_ids, now=now)
 
-    for ticket_id in ticket_ids:
-        for call in calls:
+    if calls:
+        # One triage row per touched ticket per ingest: the classifier and the note call together.
+        usage = _usage(calls)
+        for ticket_id in ticket_ids:
             db.add(
                 TicketEventRow(
                     id=uuid.uuid4(),
@@ -372,17 +397,12 @@ async def ingest_event(
                     actor=EventActor.agent,
                     kind=TicketEventKind.triage,
                     cause=f"Triage: {event.kind}",
-                    data={
-                        "model": call.model,
-                        "latency_ms": call.latency_ms,
-                        "input_tokens": call.input_tokens,
-                        "fallback": call.fallback,
-                        "error": call.error,
-                    },
+                    data=usage,
                 )
             )
 
     deliveries = await _notify_staff(db, notifier=notifier, created=created, flags=flags, now=now)
+    deliveries += await notifier.record(db, await assignment_items(db, assigned), now=now)
     await db.commit()
     if hub is not None:
         for ticket_id in ticket_ids:
