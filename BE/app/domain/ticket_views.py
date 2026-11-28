@@ -6,6 +6,8 @@ from pydantic import BaseModel
 from app.agent.decision import HandoffCard
 from app.domain.enums import (
     EventActor,
+    HoldKind,
+    HoldStatus,
     Priority,
     TaskKind,
     TaskStatus,
@@ -31,6 +33,7 @@ class TicketSummary(BaseModel):
     guest_names: list[str]
     task_counts: TaskCounts
     updated_at: datetime
+    unit_held: bool = False
 
 
 class TaskView(BaseModel):
@@ -61,6 +64,18 @@ class LlmUsage(BaseModel):
     latency_ms_total: int
 
 
+class UnitHoldView(BaseModel):
+    id: str
+    unit_id: str
+    kind: HoldKind
+    reason: str
+    status: HoldStatus
+    placed_at: datetime
+    release_proposed_at: datetime | None
+    released_at: datetime | None
+    release_note: str | None
+
+
 class TicketDetail(TicketSummary):
     summary: str
     what: str
@@ -69,4 +84,5 @@ class TicketDetail(TicketSummary):
     handoff_card: HandoffCard | None = None
     tasks: list[TaskView]
     events: list[EventView]
+    unit_holds: list[UnitHoldView]
     llm: LlmUsage

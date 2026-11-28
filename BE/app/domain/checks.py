@@ -12,7 +12,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from app.domain.enums import CLOSED_STATUSES, TicketStatus
+from app.domain.enums import CLOSED_STATUSES, HoldStatus, TicketStatus
 from app.domain.playbook import Playbook
 from app.domain.tasks import Case
 
@@ -29,6 +29,9 @@ class IssueCode(StrEnum):
     departure_cleaning_after_extension = "departure_cleaning_after_extension"
     request_with_wrong_team = "request_with_wrong_team"
     repeat_issue_on_unit = "repeat_issue_on_unit"
+    held_unit_occupied = "held_unit_occupied"
+    hold_overdue = "hold_overdue"
+    moved_guest_without_hold = "moved_guest_without_hold"
 
 
 class Issue(BaseModel):
@@ -138,4 +141,35 @@ def find_issues(
                 "The cleaning starts before the guest leaves: the cleaning time did not move "
                 "with the check-out time",
             )
+    return issues
+
+
+class HoldFacts(BaseModel):
+    """One unit hold of a case, as the store reports it."""
+
+    status: HoldStatus
+    placed_at: datetime
+    max_age_hours: int | None  # from the playbook hold rule
+    unit_occupied: bool  # a guest is booked into the unit now
+
+
+def hold_issues(
+    case: Case, holds: list[HoldFacts], *, moved_without_hold: bool, now: datetime
+) -> list[Issue]:
+    """Hold checks (plan C.9): a held unit still occupied, a hold older than its rule allows,
+    and a guest moved out of a unit with no hold placed on it."""
+    issues: list[Issue] = []
+
+    def add(code: IssueCode, message: str) -> None:
+        issues.append(Issue(code=code, ticket_id=case.id, message=message))
+
+    open_holds = [h for h in holds if h.status != HoldStatus.released]
+    if any(h.unit_occupied for h in open_holds):
+        add(IssueCode.held_unit_occupied, "A held unit is still occupied by a guest")
+    for h in open_holds:
+        if h.max_age_hours is not None and now - h.placed_at >= timedelta(hours=h.max_age_hours):
+            add(IssueCode.hold_overdue, f"Unit hold older than {h.max_age_hours} hours")
+            break
+    if moved_without_hold:
+        add(IssueCode.moved_guest_without_hold, "The guest was moved but the unit is not held")
     return issues

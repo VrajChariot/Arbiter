@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listNotifications, listTickets, login, logout, me, type Options, readNotification, sendGuestMessage } from '../sdk.gen';
-import type { GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListTicketsData, ListTicketsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse } from '../types.gen';
+import { getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listNotifications, listTickets, listUnitHolds, login, logout, me, type Options, placeUnitHold, proposeHoldRelease, readNotification, releaseUnitHold, sendGuestMessage, unitAvailability } from '../sdk.gen';
+import type { GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListTicketsData, ListTicketsResponse, ListUnitHoldsData, ListUnitHoldsError, ListUnitHoldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, PlaceUnitHoldData, PlaceUnitHoldError, PlaceUnitHoldResponse, ProposeHoldReleaseData, ProposeHoldReleaseError, ProposeHoldReleaseResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, ReleaseUnitHoldData, ReleaseUnitHoldError, ReleaseUnitHoldResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse, UnitAvailabilityData, UnitAvailabilityError, UnitAvailabilityResponse } from '../types.gen';
 
 /**
  * Login
@@ -283,6 +283,93 @@ export const readNotificationMutation = (options?: Partial<Options<ReadNotificat
     };
     return mutationOptions;
 };
+
+export const listUnitHoldsQueryKey = (options?: Options<ListUnitHoldsData>) => createQueryKey('listUnitHolds', options);
+
+/**
+ * List Unit Holds
+ */
+export const listUnitHoldsOptions = (options?: Options<ListUnitHoldsData>) => queryOptions<ListUnitHoldsResponse, ListUnitHoldsError, ListUnitHoldsResponse, ReturnType<typeof listUnitHoldsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listUnitHolds({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listUnitHoldsQueryKey(options)
+});
+
+/**
+ * Place Unit Hold
+ */
+export const placeUnitHoldMutation = (options?: Partial<Options<PlaceUnitHoldData>>): UseMutationOptions<PlaceUnitHoldResponse, PlaceUnitHoldError, Options<PlaceUnitHoldData>> => {
+    const mutationOptions: UseMutationOptions<PlaceUnitHoldResponse, PlaceUnitHoldError, Options<PlaceUnitHoldData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await placeUnitHold({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Propose Hold Release
+ */
+export const proposeHoldReleaseMutation = (options?: Partial<Options<ProposeHoldReleaseData>>): UseMutationOptions<ProposeHoldReleaseResponse, ProposeHoldReleaseError, Options<ProposeHoldReleaseData>> => {
+    const mutationOptions: UseMutationOptions<ProposeHoldReleaseResponse, ProposeHoldReleaseError, Options<ProposeHoldReleaseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await proposeHoldRelease({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Release Unit Hold
+ */
+export const releaseUnitHoldMutation = (options?: Partial<Options<ReleaseUnitHoldData>>): UseMutationOptions<ReleaseUnitHoldResponse, ReleaseUnitHoldError, Options<ReleaseUnitHoldData>> => {
+    const mutationOptions: UseMutationOptions<ReleaseUnitHoldResponse, ReleaseUnitHoldError, Options<ReleaseUnitHoldData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await releaseUnitHold({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const unitAvailabilityQueryKey = (options: Options<UnitAvailabilityData>) => createQueryKey('unitAvailability', options);
+
+/**
+ * Unit Availability
+ */
+export const unitAvailabilityOptions = (options: Options<UnitAvailabilityData>) => queryOptions<UnitAvailabilityResponse, UnitAvailabilityError, UnitAvailabilityResponse, ReturnType<typeof unitAvailabilityQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await unitAvailability({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: unitAvailabilityQueryKey(options)
+});
 
 export const healthQueryKey = (options?: Options<HealthData>) => createQueryKey('health', options);
 

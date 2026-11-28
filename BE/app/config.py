@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     mail_from: str = "arbiter@arbiter.test"
     playbook_path: str = "playbook/playbook.yaml"
     arbio_data_dir: str = "data/arbio"
+    demo_mode: bool = False
+    scheduler_tick_s: int = 30
 
 
 @lru_cache

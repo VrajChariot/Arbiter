@@ -82,3 +82,26 @@ def test_cases_without_a_written_arbio_process_are_marked_as_assumptions(raw):
         case = pb.case(case_id)
         assert case is not None
         assert any("No written Arbio process" in u for u in case.unsettled), case_id
+
+
+def test_hold_rules_ship_for_the_unit_cases(raw):
+    pb = Playbook.model_validate(raw)
+    modes = {c.id: (c.hold.mode, c.hold.kind) for c in pb.case_types}
+    assert modes["pests"] == ("auto", "pests")
+    assert modes["safety_device"] == ("auto", "safety")
+    assert modes["mould_or_health_hazard"] == ("auto", "safety")
+    assert modes["broken_in_flat"] == ("propose", "defect")
+    assert modes["wifi_internet"] == ("propose", "defect")
+    assert modes["no_heating_hot_water"] == ("auto", "defect")
+    assert modes["building_emergency"] == ("auto", "defect")
+    house = pb.case("house_info")
+    pests = pb.case("pests")
+    assert house is not None and pests is not None
+    assert house.hold.mode == "none"
+    assert pests.relocation_autonomy == "auto"
+
+
+def test_hold_rule_rejects_unknown_mode(raw):
+    raw["case_types"][0]["hold"] = {"mode": "always"}
+    with pytest.raises(ValidationError):
+        Playbook.model_validate(raw)

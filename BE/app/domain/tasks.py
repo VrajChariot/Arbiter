@@ -86,7 +86,7 @@ class Case(BaseModel):
     resolution_note: str | None = None
     reservation_ids: list[str] = []
     unit_ids: list[str] = []
-    active_holds: int = 0  # unit holds not yet released (plan C.9)
+    has_active_hold: bool = False  # a unit hold of this case is not yet released (plan C.9)
     created_at: datetime | None = None
     tasks: list[Task] = []
 
@@ -177,8 +177,8 @@ def closure_blockers(case: Case) -> list[str]:
         blockers.append(f"Task not done: {task.title} ({task.team})")
     if not (case.resolution_note or "").strip():
         blockers.append("There is no resolution note")
-    if case.active_holds:
-        blockers.append("The unit is still on hold")
+    if case.has_active_hold:
+        blockers.append("unit hold not released")
     return blockers
 
 

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetPlaybookData, GetPlaybookResponses, GetTicketData, GetTicketErrors, GetTicketResponses, GuestConversationData, GuestConversationResponses, GuestExchangeData, GuestExchangeErrors, GuestExchangeResponses, GuestLogoutData, GuestLogoutResponses, GuestMeData, GuestMeResponses, HealthData, HealthResponses, IssueGuestLinkData, IssueGuestLinkErrors, IssueGuestLinkResponses, ListNotificationsData, ListNotificationsResponses, ListTicketsData, ListTicketsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, ReadNotificationData, ReadNotificationErrors, ReadNotificationResponses, SendGuestMessageData, SendGuestMessageErrors, SendGuestMessageResponses } from './types.gen';
+import type { GetPlaybookData, GetPlaybookResponses, GetTicketData, GetTicketErrors, GetTicketResponses, GuestConversationData, GuestConversationResponses, GuestExchangeData, GuestExchangeErrors, GuestExchangeResponses, GuestLogoutData, GuestLogoutResponses, GuestMeData, GuestMeResponses, HealthData, HealthResponses, IssueGuestLinkData, IssueGuestLinkErrors, IssueGuestLinkResponses, ListNotificationsData, ListNotificationsResponses, ListTicketsData, ListTicketsResponses, ListUnitHoldsData, ListUnitHoldsErrors, ListUnitHoldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, PlaceUnitHoldData, PlaceUnitHoldErrors, PlaceUnitHoldResponses, ProposeHoldReleaseData, ProposeHoldReleaseErrors, ProposeHoldReleaseResponses, ReadNotificationData, ReadNotificationErrors, ReadNotificationResponses, ReleaseUnitHoldData, ReleaseUnitHoldErrors, ReleaseUnitHoldResponses, SendGuestMessageData, SendGuestMessageErrors, SendGuestMessageResponses, UnitAvailabilityData, UnitAvailabilityErrors, UnitAvailabilityResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -108,6 +108,45 @@ export const listNotifications = <ThrowOnError extends boolean = false>(options?
  * Read Notification
  */
 export const readNotification = <ThrowOnError extends boolean = false>(options: Options<ReadNotificationData, ThrowOnError>): RequestResult<ReadNotificationResponses, ReadNotificationErrors, ThrowOnError> => (options.client ?? client).post<ReadNotificationResponses, ReadNotificationErrors, ThrowOnError>({ url: '/api/notifications/{notification_id}/read', ...options });
+
+/**
+ * List Unit Holds
+ */
+export const listUnitHolds = <ThrowOnError extends boolean = false>(options?: Options<ListUnitHoldsData, ThrowOnError>): RequestResult<ListUnitHoldsResponses, ListUnitHoldsErrors, ThrowOnError> => (options?.client ?? client).get<ListUnitHoldsResponses, ListUnitHoldsErrors, ThrowOnError>({ url: '/api/unit-holds', ...options });
+
+/**
+ * Place Unit Hold
+ */
+export const placeUnitHold = <ThrowOnError extends boolean = false>(options: Options<PlaceUnitHoldData, ThrowOnError>): RequestResult<PlaceUnitHoldResponses, PlaceUnitHoldErrors, ThrowOnError> => (options.client ?? client).post<PlaceUnitHoldResponses, PlaceUnitHoldErrors, ThrowOnError>({
+    url: '/api/unit-holds',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Propose Hold Release
+ */
+export const proposeHoldRelease = <ThrowOnError extends boolean = false>(options: Options<ProposeHoldReleaseData, ThrowOnError>): RequestResult<ProposeHoldReleaseResponses, ProposeHoldReleaseErrors, ThrowOnError> => (options.client ?? client).post<ProposeHoldReleaseResponses, ProposeHoldReleaseErrors, ThrowOnError>({ url: '/api/unit-holds/{hold_id}/propose-release', ...options });
+
+/**
+ * Release Unit Hold
+ */
+export const releaseUnitHold = <ThrowOnError extends boolean = false>(options: Options<ReleaseUnitHoldData, ThrowOnError>): RequestResult<ReleaseUnitHoldResponses, ReleaseUnitHoldErrors, ThrowOnError> => (options.client ?? client).post<ReleaseUnitHoldResponses, ReleaseUnitHoldErrors, ThrowOnError>({
+    url: '/api/unit-holds/{hold_id}/release',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Unit Availability
+ */
+export const unitAvailability = <ThrowOnError extends boolean = false>(options: Options<UnitAvailabilityData, ThrowOnError>): RequestResult<UnitAvailabilityResponses, UnitAvailabilityErrors, ThrowOnError> => (options.client ?? client).get<UnitAvailabilityResponses, UnitAvailabilityErrors, ThrowOnError>({ url: '/api/units/{unit_id}/availability', ...options });
 
 /**
  * Health

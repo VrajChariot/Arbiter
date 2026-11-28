@@ -62,6 +62,11 @@ export type CaseType = {
      * Unsettled
      */
     unsettled?: Array<string>;
+    hold?: HoldRule;
+    /**
+     * Relocation Autonomy
+     */
+    relocation_autonomy?: 'auto' | 'require_person';
 };
 
 /**
@@ -292,6 +297,31 @@ export type Health = {
 };
 
 /**
+ * HoldKind
+ */
+export type HoldKind = 'defect' | 'pests' | 'safety' | 'closure';
+
+/**
+ * HoldRule
+ */
+export type HoldRule = {
+    /**
+     * Mode
+     */
+    mode?: 'none' | 'propose' | 'auto';
+    kind?: HoldKind;
+    /**
+     * Max Age Hours
+     */
+    max_age_hours?: number | null;
+};
+
+/**
+ * HoldStatus
+ */
+export type HoldStatus = 'active' | 'release_proposed' | 'released';
+
+/**
  * LlmUsage
  */
 export type LlmUsage = {
@@ -390,6 +420,25 @@ export type NotificationView = {
 };
 
 /**
+ * PlaceHoldIn
+ */
+export type PlaceHoldIn = {
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    /**
+     * Unit Id
+     */
+    unit_id: string;
+    kind: HoldKind;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * Playbook
  */
 export type Playbook = {
@@ -429,6 +478,16 @@ export type Playbook = {
  * Priority
  */
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
+
+/**
+ * ReleaseIn
+ */
+export type ReleaseIn = {
+    /**
+     * Note
+     */
+    note: string;
+};
 
 /**
  * ReservationInfo
@@ -625,6 +684,10 @@ export type TicketDetail = {
      */
     updated_at: string;
     /**
+     * Unit Held
+     */
+    unit_held?: boolean;
+    /**
      * Summary
      */
     summary: string;
@@ -649,13 +712,17 @@ export type TicketDetail = {
      * Events
      */
     events: Array<EventView>;
+    /**
+     * Unit Holds
+     */
+    unit_holds: Array<UnitHoldView>;
     llm: LlmUsage;
 };
 
 /**
  * TicketEventKind
  */
-export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn' | 'handoff';
+export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn' | 'handoff' | 'triage' | 'hold_placed' | 'hold_release_proposed' | 'hold_released' | 'hold_escalated';
 
 /**
  * TicketStatus
@@ -701,6 +768,120 @@ export type TicketSummary = {
      * Updated At
      */
     updated_at: string;
+    /**
+     * Unit Held
+     */
+    unit_held?: boolean;
+};
+
+/**
+ * UnitAvailabilityOut
+ */
+export type UnitAvailabilityOut = {
+    /**
+     * Offerable
+     */
+    offerable: boolean;
+    /**
+     * Held
+     */
+    held: boolean;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Since
+     */
+    since: string | null;
+};
+
+/**
+ * UnitHoldOut
+ */
+export type UnitHoldOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Unit Id
+     */
+    unit_id: string;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    /**
+     * Task Id
+     */
+    task_id: string | null;
+    kind: HoldKind;
+    /**
+     * Reason
+     */
+    reason: string;
+    status: HoldStatus;
+    /**
+     * Placed By
+     */
+    placed_by: string;
+    /**
+     * Placed At
+     */
+    placed_at: string;
+    /**
+     * Release Proposed At
+     */
+    release_proposed_at: string | null;
+    /**
+     * Released By User Id
+     */
+    released_by_user_id: string | null;
+    /**
+     * Released At
+     */
+    released_at: string | null;
+    /**
+     * Release Note
+     */
+    release_note: string | null;
+};
+
+/**
+ * UnitHoldView
+ */
+export type UnitHoldView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Unit Id
+     */
+    unit_id: string;
+    kind: HoldKind;
+    /**
+     * Reason
+     */
+    reason: string;
+    status: HoldStatus;
+    /**
+     * Placed At
+     */
+    placed_at: string;
+    /**
+     * Release Proposed At
+     */
+    release_proposed_at: string | null;
+    /**
+     * Released At
+     */
+    released_at: string | null;
+    /**
+     * Release Note
+     */
+    release_note: string | null;
 };
 
 /**
@@ -1027,6 +1208,162 @@ export type ReadNotificationResponses = {
 };
 
 export type ReadNotificationResponse = ReadNotificationResponses[keyof ReadNotificationResponses];
+
+export type ListUnitHoldsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         */
+        status?: HoldStatus | null;
+    };
+    url: '/api/unit-holds';
+};
+
+export type ListUnitHoldsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListUnitHoldsError = ListUnitHoldsErrors[keyof ListUnitHoldsErrors];
+
+export type ListUnitHoldsResponses = {
+    /**
+     * Response Listunitholds
+     *
+     * Successful Response
+     */
+    200: Array<UnitHoldOut>;
+};
+
+export type ListUnitHoldsResponse = ListUnitHoldsResponses[keyof ListUnitHoldsResponses];
+
+export type PlaceUnitHoldData = {
+    body: PlaceHoldIn;
+    path?: never;
+    query?: never;
+    url: '/api/unit-holds';
+};
+
+export type PlaceUnitHoldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PlaceUnitHoldError = PlaceUnitHoldErrors[keyof PlaceUnitHoldErrors];
+
+export type PlaceUnitHoldResponses = {
+    /**
+     * Successful Response
+     */
+    201: UnitHoldOut;
+};
+
+export type PlaceUnitHoldResponse = PlaceUnitHoldResponses[keyof PlaceUnitHoldResponses];
+
+export type ProposeHoldReleaseData = {
+    body?: never;
+    path: {
+        /**
+         * Hold Id
+         */
+        hold_id: string;
+    };
+    query?: never;
+    url: '/api/unit-holds/{hold_id}/propose-release';
+};
+
+export type ProposeHoldReleaseErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProposeHoldReleaseError = ProposeHoldReleaseErrors[keyof ProposeHoldReleaseErrors];
+
+export type ProposeHoldReleaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnitHoldOut;
+};
+
+export type ProposeHoldReleaseResponse = ProposeHoldReleaseResponses[keyof ProposeHoldReleaseResponses];
+
+export type ReleaseUnitHoldData = {
+    body: ReleaseIn;
+    path: {
+        /**
+         * Hold Id
+         */
+        hold_id: string;
+    };
+    query?: never;
+    url: '/api/unit-holds/{hold_id}/release';
+};
+
+export type ReleaseUnitHoldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReleaseUnitHoldError = ReleaseUnitHoldErrors[keyof ReleaseUnitHoldErrors];
+
+export type ReleaseUnitHoldResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnitHoldOut;
+};
+
+export type ReleaseUnitHoldResponse = ReleaseUnitHoldResponses[keyof ReleaseUnitHoldResponses];
+
+export type UnitAvailabilityData = {
+    body?: never;
+    path: {
+        /**
+         * Unit Id
+         */
+        unit_id: string;
+    };
+    query: {
+        /**
+         * From
+         */
+        from: string;
+        /**
+         * To
+         */
+        to: string;
+    };
+    url: '/api/units/{unit_id}/availability';
+};
+
+export type UnitAvailabilityErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UnitAvailabilityError = UnitAvailabilityErrors[keyof UnitAvailabilityErrors];
+
+export type UnitAvailabilityResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnitAvailabilityOut;
+};
+
+export type UnitAvailabilityResponse = UnitAvailabilityResponses[keyof UnitAvailabilityResponses];
 
 export type HealthData = {
     body?: never;

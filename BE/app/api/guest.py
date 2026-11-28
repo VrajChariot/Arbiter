@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -26,8 +25,8 @@ def _chat_message(message: Message) -> ChatMessage:
 
 
 @router.get("/conversation", operation_id="guestConversation")
-async def guest_conversation(guest: CurrentGuest, db: DbDep) -> GuestConversation:
-    now = datetime.now(UTC)
+async def guest_conversation(request: Request, guest: CurrentGuest, db: DbDep) -> GuestConversation:
+    now = request.app.state.clock.now()
     ctx = await chat_repo.reservation_context(db, guest.reservation_id)
     conversation = await chat_repo.ensure_conversation(db, guest.reservation_id, ctx.language, now)
     messages = await chat_repo.list_messages(db, conversation.id)
@@ -68,7 +67,7 @@ async def send_guest_message(
         playbook=app.state.playbook.get(),
         reservation_id=guest.reservation_id,
         text=text,
-        now=datetime.now(UTC),
+        now=app.state.clock.now(),
         web_lookup=getattr(app.state, "web_lookup", None),
         notifier=getattr(app.state, "notifier", None),
     )

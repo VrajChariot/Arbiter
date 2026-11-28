@@ -17,6 +17,7 @@ from app.adapters.db.models import (
     TicketEventRow,
     TicketReservation,
     TicketUnit,
+    UnitHold,
     User,
 )
 from app.domain.enums import (
@@ -24,6 +25,7 @@ from app.domain.enums import (
     FINISHED_TASK_STATUSES,
     CreatedBy,
     EventActor,
+    HoldStatus,
     TaskKind,
     TaskStatus,
     TicketEventKind,
@@ -115,6 +117,15 @@ class PostgresTicketStore:
         tasks_by: dict[uuid.UUID, list[Task]] = {}
         for row in tasks:
             tasks_by.setdefault(row.ticket_id, []).append(_task(row))
+        held_ids = set(
+            (
+                await self.db.execute(
+                    select(UnitHold.ticket_id).where(
+                        UnitHold.ticket_id.in_(ids), UnitHold.status != HoldStatus.released
+                    )
+                )
+            ).scalars()
+        )
         return [
             Case(
                 id=t.id,
@@ -134,6 +145,7 @@ class PostgresTicketStore:
                 resolution_note=t.resolution_note,
                 reservation_ids=sorted(res_by.get(t.id, [])),
                 unit_ids=sorted(unit_by.get(t.id, [])),
+                has_active_hold=t.id in held_ids,
                 created_at=t.created_at,
                 updated_at=t.updated_at,
                 tasks=tasks_by.get(t.id, []),

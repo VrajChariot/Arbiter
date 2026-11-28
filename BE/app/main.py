@@ -5,11 +5,14 @@ from pathlib import Path
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.adapters.clock import SystemClock
+from app.adapters.gemini.decision import GeminiDecisionClassifier
+from app.adapters.gemini.flash_classifier import FallbackClassifier, FlashClassifier
 from app.adapters.gemini.llm import GeminiLLM
 from app.adapters.mail.notifier import MailpitNotifier
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
 from app.adapters.tavily.lookup import TavilyWebLookup
-from app.api import auth, guest, guest_auth, notifications, playbook, tickets, ws
+from app.api import auth, guest, guest_auth, notifications, playbook, tickets, unit_holds, ws
 from app.auth.ratelimit import (
     GUEST_MESSAGE_WINDOW_S,
     GUEST_MESSAGES,
@@ -25,6 +28,7 @@ from app.realtime.hub import Hub
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     hub = Hub()
     app.state.hub = hub
+    app.state.clock = SystemClock()
     app.state.login_limiter = RateLimiter(LOGIN_ATTEMPTS, LOGIN_WINDOW_S)
     app.state.guest_message_limiter = RateLimiter(GUEST_MESSAGES, GUEST_MESSAGE_WINDOW_S)
     settings = get_settings()
@@ -37,6 +41,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             "fast": settings.gemini_fast_model,
             "strong": settings.gemini_strong_model,
         },
+    )
+    app.state.classifier = FallbackClassifier(
+        GeminiDecisionClassifier(
+            api_key=settings.gemini_api_key, model=settings.decision_model
+        ),
+        FlashClassifier(app.state.llm),
     )
     app.state.web_lookup = TavilyWebLookup(api_key=settings.tavily_api_key)
     app.state.notifier = MailpitNotifier(
@@ -57,6 +67,7 @@ app.include_router(playbook.router)
 app.include_router(guest.router)
 app.include_router(tickets.router)
 app.include_router(notifications.router)
+app.include_router(unit_holds.router)
 app.include_router(ws.router)
 
 

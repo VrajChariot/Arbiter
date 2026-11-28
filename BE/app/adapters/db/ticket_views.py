@@ -15,6 +15,7 @@ from app.adapters.db.models import (
     TicketReservation,
     TicketUnit,
     Unit,
+    UnitHold,
 )
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.agent.decision import HandoffCard
@@ -29,6 +30,7 @@ from app.domain.ticket_views import (
     TaskView,
     TicketDetail,
     TicketSummary,
+    UnitHoldView,
 )
 
 _GUEST_TEAM_LABEL: dict[str, dict[str, str]] = {
@@ -120,6 +122,7 @@ def _summary(
         guest_names=guests,
         task_counts=_counts(case),
         updated_at=case.updated_at,
+        unit_held=case.has_active_hold,
     )
 
 
@@ -195,6 +198,31 @@ async def get_ticket(
         if conv is not None and conv.handoff_card:
             handoff_card = HandoffCard.model_validate(conv.handoff_card)
 
+    hold_rows = (
+        (
+            await db.execute(
+                sa.select(UnitHold)
+                .where(UnitHold.ticket_id == ticket_id)
+                .order_by(UnitHold.placed_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    unit_holds = [
+        UnitHoldView(
+            id=str(h.id),
+            unit_id=h.unit_id,
+            kind=h.kind,
+            reason=h.reason,
+            status=h.status,
+            placed_at=h.placed_at,
+            release_proposed_at=h.release_proposed_at,
+            released_at=h.released_at,
+            release_note=h.release_note,
+        )
+        for h in hold_rows
+    ]
     state = ticket.state or {}
     return TicketDetail(
         **summary.model_dump(),
@@ -205,6 +233,7 @@ async def get_ticket(
         handoff_card=handoff_card,
         tasks=tasks,
         events=events,
+        unit_holds=unit_holds,
         llm=llm,
     )
 

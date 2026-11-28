@@ -1,8 +1,10 @@
 """The playbook: what to do in a case, as validated data. No IO, no vendor SDKs."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from app.domain.enums import Priority, Scope
+from app.domain.enums import HoldKind, Priority, Scope
 
 
 class _Strict(BaseModel):
@@ -13,6 +15,12 @@ class Team(_Strict):
     id: str
     name: str
     description: str = ""
+
+
+class HoldRule(_Strict):
+    mode: Literal["none", "propose", "auto"] = "none"  # propose: suggest a hold; auto: place it
+    kind: HoldKind = HoldKind.defect
+    max_age_hours: int | None = None  # a hold older than this is flagged as overdue
 
 
 class CaseType(_Strict):
@@ -31,6 +39,8 @@ class CaseType(_Strict):
     guest_message: str  # what the guest is told (content guidance, said in the guest's language)
     allow_web_search: bool = False
     unsettled: list[str] = []  # points Arbio's own pages disagree on: never invent an answer
+    hold: HoldRule = HoldRule()
+    relocation_autonomy: Literal["auto", "require_person"] = "auto"
 
 
 class EmergencyPolicy(_Strict):

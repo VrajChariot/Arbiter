@@ -83,8 +83,8 @@ def test_closure_is_blocked_by_open_tasks_missing_note_and_holds(playbook):
     for task in case.tasks:
         set_status(task, TaskStatus.done)
     case.resolution_note = "ok"
-    case.active_holds = 1
-    assert closure_blockers(case) == ["The unit is still on hold"]
+    case.has_active_hold = True
+    assert closure_blockers(case) == ["unit hold not released"]
 
 
 def test_info_tasks_never_block_closure(playbook):

@@ -11,6 +11,7 @@ import { t, type Lang } from '@/lib/i18n'
 import { exactTime, humanize, relativeTime } from './format'
 import { priorityKey, priorityTone, statusKey, statusTone, taskKey, taskTone } from './labels'
 import { ticketKeys } from './queries'
+import { UnitHolds } from './UnitHolds'
 
 type Props = { ticketId: string; lang: Lang; onClose: () => void }
 
@@ -176,6 +177,11 @@ function TicketBody({ ticket, lang }: { ticket: TicketDetail; lang: Lang }) {
 
       {ticket.resolution_note && <Section label={t(lang, 'drawer.resolution')}>{ticket.resolution_note}</Section>}
 
+      {ticket.unit_holds.length > 0 && (
+        <Section label={t(lang, 'board.holdTitle')}>
+          <UnitHolds holds={ticket.unit_holds} lang={lang} />
+        </Section>
+      )}
       <Section label={t(lang, 'drawer.timeline')}>
         {ticket.events.length === 0 ? (
           <p className="text-foreground/70">{t(lang, 'drawer.noEvents')}</p>

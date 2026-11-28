@@ -85,6 +85,30 @@ class TicketEventKind(StrEnum):
     linked = "linked"
     agent_turn = "agent_turn"
     handoff = "handoff"
+    triage = "triage"
+    hold_placed = "hold_placed"
+    hold_release_proposed = "hold_release_proposed"
+    hold_released = "hold_released"
+    hold_escalated = "hold_escalated"
+
+
+class HoldKind(StrEnum):
+    defect = "defect"
+    pests = "pests"
+    safety = "safety"
+    closure = "closure"
+
+
+class HoldStatus(StrEnum):
+    active = "active"
+    release_proposed = "release_proposed"
+    released = "released"
+
+
+class HoldPlacer(StrEnum):
+    agent = "agent"
+    human = "human"
+    system = "system"
 
 
 class ConversationOwner(StrEnum):

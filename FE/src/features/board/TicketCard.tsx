@@ -25,6 +25,7 @@ export function TicketCard({ ticket, lang, active }: { ticket: TicketSummary; la
         <div className="flex flex-wrap gap-1.5">
           <Chip tone={priorityTone[ticket.priority]}>{t(lang, priorityKey(ticket.priority))}</Chip>
           <Chip tone={statusTone[ticket.status]}>{t(lang, statusKey(ticket.status))}</Chip>
+          {ticket.unit_held && <Chip tone="warn">{t(lang, 'board.unitHeld')}</Chip>}
         </div>
       </div>
       <p className="t-sans-14 line-clamp-2 font-medium text-foreground">{ticket.title}</p>

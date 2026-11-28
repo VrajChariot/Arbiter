@@ -18,6 +18,7 @@ os.environ.setdefault("SESSION_SECRET", "x" * 64)
 
 from pathlib import Path  # noqa: E402
 
+from app.adapters.clock import SystemClock  # noqa: E402
 from app.adapters.db.models import Base  # noqa: E402
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider  # noqa: E402
 from app.auth.ratelimit import (  # noqa: E402
@@ -80,6 +81,7 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:
     app.state.llm = FakeLLM()
     app.state.web_lookup = FakeWebLookup()
     app.state.notifier = RecordingNotifier()
+    app.state.clock = SystemClock()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()

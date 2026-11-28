@@ -135,7 +135,7 @@ def test_higher_priority_only_proposes_the_close(playbook):
 
 
 def test_an_active_hold_never_resolves_alone(playbook):
-    case = make_case(playbook, "house_info", active_holds=1)
+    case = make_case(playbook, "house_info", has_active_hold=True)
     a = Analysis(category="resolution_signal", ticket_number=case.number)
     (close,) = ops(reconcile(guest("ok"), a, [case], playbook, NOW), ProposeClose)
     assert close.outcome == "propose"

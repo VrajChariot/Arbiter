@@ -196,6 +196,10 @@ case_types:
     notify_teams: [guest_comms, maintenance]
     default_priority: medium
     agent_may_resolve: false
+    hold:
+      mode: propose
+      kind: defect
+      max_age_hours: 24
     steps:
       - "Send the Wi-Fi name and password again from the unit data and use the router model in the unit data, not a generic one."
       - "If the router is in the flat, ask the guest to restart it and enter the password again."
@@ -243,6 +247,10 @@ case_types:
     notify_teams: [maintenance, cleaning, guest_comms]
     default_priority: medium
     agent_may_resolve: false
+    hold:
+      mode: propose
+      kind: defect
+      max_age_hours: 24
     steps:
       - "Try to fix it remotely with the guest and write down what was tried."
       - "Create a repair job: closest standard type, a short description, photos, a priority and a due date. Urgent means the next day; less urgent means after the guest leaves."
@@ -267,6 +275,10 @@ case_types:
     notify_teams: [field_ops, maintenance, guest_comms]
     default_priority: high
     agent_may_resolve: false
+    hold:
+      mode: auto
+      kind: safety
+      max_age_hours: 24
     steps:
       - "Tell the guest not to remove the battery or disable the device. A safety device must keep working."
       - "Create a repair or replacement job with a due date as soon as possible. A cleaner who has no spare must report it."
@@ -287,6 +299,10 @@ case_types:
     notify_teams: [maintenance, guest_comms, guest_experience]
     default_priority: high
     agent_may_resolve: false
+    hold:
+      mode: auto
+      kind: defect
+      max_age_hours: 24
     steps:
       - "First work out whether it is only this flat or the whole building (neighbours affected, notice in the staircase, central heating of the building). A building-wide failure is a building emergency."
       - "Try the remote steps from the unit data (reset, check the display) and write down what was tried and how long it lasted."
@@ -313,6 +329,10 @@ case_types:
     notify_teams: [guest_comms, maintenance, guest_experience, field_ops]
     default_priority: urgent
     agent_may_resolve: false
+    hold:
+      mode: auto
+      kind: defect
+      max_age_hours: 24
     steps:
       - "Ask first whether anyone is in danger. If yes the guest calls 112 and a person calls the Property Management lead on duty."
       - "Within a few minutes work out whether it is the building (neighbours affected, water from the ceiling, lift, house door) or only this flat. Only this flat goes the normal repair way."
@@ -387,6 +407,10 @@ case_types:
     notify_teams: [guest_comms, guest_experience, maintenance]
     default_priority: high
     agent_may_resolve: false
+    hold:
+      mode: auto
+      kind: safety
+      max_age_hours: 24
     steps:
       - "Ask for photos and for the rooms affected. Note any health concern without giving advice."
       - "Do not blame the guest (for example for not airing). The guest's account is recorded as stated."
@@ -411,6 +435,10 @@ case_types:
     notify_teams: [maintenance, guest_comms, guest_experience, cleaning, central_ops]
     default_priority: urgent
     agent_may_resolve: false
+    hold:
+      mode: auto
+      kind: pests
+      max_age_hours: 24
     steps:
       - "Ask for photos. Do not argue about whether it is pests."
       - "Hand over to a person at once. Do not offer a move, a refund or any terms; a person decides."

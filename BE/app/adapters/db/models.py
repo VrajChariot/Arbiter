@@ -11,6 +11,9 @@ from app.domain.enums import (
     ConversationOwner,
     CreatedBy,
     EventActor,
+    HoldKind,
+    HoldPlacer,
+    HoldStatus,
     MessageRole,
     Priority,
     Scope,
@@ -229,6 +232,36 @@ class TicketEventRow(Base):
     data: Mapped[dict] = mapped_column(JSONB, server_default=sa.text("'{}'::jsonb"))
 
 
+class UnitHold(Base):
+    """A unit taken out of offer while a case needs it. One open hold per unit and case."""
+
+    __tablename__ = "unit_holds"
+    __table_args__ = (
+        sa.Index(
+            "uq_unit_holds_open_per_ticket",
+            "unit_id",
+            "ticket_id",
+            unique=True,
+            postgresql_where=sa.text("status <> 'released'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    unit_id: Mapped[str] = mapped_column(sa.ForeignKey("units.id"), index=True)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"), index=True)
+    task_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tasks.id"))
+    kind: Mapped[HoldKind] = mapped_column(_enum(HoldKind))
+    reason: Mapped[str] = mapped_column(sa.Text)
+    status: Mapped[HoldStatus] = mapped_column(_enum(HoldStatus), index=True)
+    placed_by: Mapped[HoldPlacer] = mapped_column(_enum(HoldPlacer))
+    placed_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    release_proposed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    released_by_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    released_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    release_note: Mapped[str | None] = mapped_column(sa.Text)
+
+
+
 class Conversation(Base):
     """One guest conversation per reservation (the guest chat thread)."""
 
@@ -293,3 +326,87 @@ class KnowledgeItem(Base):
     tags: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
     body: Mapped[str] = mapped_column(sa.Text)
     links: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
+
+
+class Person(Base):
+    """Arbio people directory (staff, technicians, cleaners, owners, tools)."""
+
+    __tablename__ = "people"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    kind: Mapped[str] = mapped_column(sa.Text)  # Employee, Technician, Team, Cleaner, Owner, ...
+    name: Mapped[str] = mapped_column(sa.Text)
+    description: Mapped[str] = mapped_column(sa.Text, server_default="")
+    team_id: Mapped[str | None] = mapped_column(sa.Text)  # parent people id
+    status: Mapped[str] = mapped_column(sa.Text)
+    city: Mapped[str | None] = mapped_column(sa.Text)
+    email: Mapped[str | None] = mapped_column(sa.Text)
+    phone: Mapped[str | None] = mapped_column(sa.Text)
+    raw: Mapped[dict] = mapped_column(JSONB)
+
+
+class Job(Base):
+    """Cleaning and repair jobs from Arbio (cleaning_and_repairs.json)."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    unit_id: Mapped[str | None] = mapped_column(sa.ForeignKey("units.id"))
+    reservation_id: Mapped[str | None] = mapped_column(sa.Text)
+    name: Mapped[str] = mapped_column(sa.Text)
+    department: Mapped[str] = mapped_column(sa.Text)
+    status: Mapped[str] = mapped_column(sa.Text)
+    status_name: Mapped[str] = mapped_column(sa.Text)
+    scheduled_date: Mapped[date | None] = mapped_column(sa.Date)
+    scheduled_time: Mapped[str | None] = mapped_column(sa.Text)
+    finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    assignees: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
+    notes: Mapped[str | None] = mapped_column(sa.Text)
+    raw: Mapped[dict] = mapped_column(JSONB)
+
+
+class SmartDevice(Base):
+    """Smart locks and pinpads (smart_locks.json devices)."""
+
+    __tablename__ = "smart_devices"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    name: Mapped[str] = mapped_column(sa.Text)
+    provider: Mapped[str] = mapped_column(sa.Text)
+    external_id: Mapped[str] = mapped_column(sa.Text)
+    device_kind: Mapped[str] = mapped_column(sa.Text)
+    status: Mapped[str] = mapped_column(sa.Text)
+    battery_level: Mapped[int | None] = mapped_column(sa.Integer)
+    last_seen_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    raw: Mapped[dict] = mapped_column(JSONB)
+
+
+class AccessCode(Base):
+    """Guest door codes (smart_locks.json accessCodes). Never sent to guests by the agent."""
+
+    __tablename__ = "access_codes"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    device_id: Mapped[str] = mapped_column(sa.ForeignKey("smart_devices.id"))
+    reservation_id: Mapped[str | None] = mapped_column(sa.Text)
+    code: Mapped[str] = mapped_column(sa.Text)
+    valid_from: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    valid_until: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(sa.Text)
+
+
+class InboundEmail(Base):
+    """Owner, partner and vendor mail imported from emails.json; routed by ingest_event."""
+
+    __tablename__ = "inbound_emails"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    from_name: Mapped[str | None] = mapped_column(sa.Text)
+    from_email: Mapped[str] = mapped_column(sa.Text)
+    subject: Mapped[str] = mapped_column(sa.Text)
+    body: Mapped[str] = mapped_column(sa.Text)
+    attachments: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
+    read: Mapped[bool] = mapped_column(sa.Boolean, server_default=sa.false())
+    mailbox: Mapped[str] = mapped_column(sa.Text)
+    raw: Mapped[dict] = mapped_column(JSONB)

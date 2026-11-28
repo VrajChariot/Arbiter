@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db.models import Notification
+from app.ports.classifier import Classification, Q
 from app.ports.llm import LLMError, LLMResult, Tier
 from app.ports.notifier import NotificationIn, PendingDelivery
 from app.ports.web_lookup import WebResult
@@ -101,3 +102,18 @@ class RecordingNotifier:
 
     async def deliver(self, deliveries: Sequence[PendingDelivery]) -> None:
         self.delivered.extend(deliveries)
+
+
+
+class FakeClassifier:
+    """Replays scripted `Classification`s in order; the last one repeats. Records questions."""
+
+    def __init__(self, script: list[Classification]) -> None:
+        self.script = script
+        self.calls: list[tuple[str, dict[str, Q]]] = []
+
+    async def classify(self, input: str, questions: dict[str, Q]) -> Classification:
+        self.calls.append((input, questions))
+        if not self.script:
+            raise RuntimeError("no scripted classification")
+        return self.script[min(len(self.calls), len(self.script)) - 1]

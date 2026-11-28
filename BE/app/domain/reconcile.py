@@ -283,7 +283,7 @@ def _closure(
             case.priority is Priority.low
             and case_type is not None
             and case_type.agent_may_resolve
-            and not case.active_holds
+            and not case.has_active_hold
         )
         return [
             ProposeClose(ticket_id=case.id, outcome="resolve" if alone else "propose", note=note)
