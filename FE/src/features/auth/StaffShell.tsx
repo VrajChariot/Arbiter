@@ -7,6 +7,7 @@ import { healthOptions } from '@/client/@tanstack/react-query.gen'
 import type { StaffMe } from '@/client/types.gen'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
+import { ticketKeys } from '@/features/board/queries'
 import { t } from '@/lib/i18n'
 import { useLiveEvents } from '@/lib/live'
 import { useTheme } from '@/lib/theme'
@@ -50,7 +51,9 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toggle } = useTheme()
-  const { connected } = useLiveEvents('staff')
+  const { connected } = useLiveEvents('staff', (event) => {
+    if (event.type === 'ticket') void queryClient.invalidateQueries({ queryKey: ticketKeys.all })
+  })
   const [leaving, setLeaving] = useState(false)
 
   const signOut = async () => {

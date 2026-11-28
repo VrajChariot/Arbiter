@@ -39,8 +39,8 @@ class Hub:
         for topic in list(sub.topics):
             self.remove_topic(sub, topic)
 
-    def publish(self, topic: str, type: str, data: dict[str, Any]) -> None:
-        event = {"type": type, "data": data}
+    def publish(self, topic: str, event: dict[str, Any]) -> None:
+        """`event` is sent as-is; it must carry its `type` at the top level."""
         for sub in list(self._topics.get(topic, ())):
             try:
                 sub.queue.put_nowait(event)

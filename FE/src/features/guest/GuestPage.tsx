@@ -1,23 +1,125 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { guestMeOptions } from '@/client/@tanstack/react-query.gen'
-import { guestLang, t } from '@/lib/i18n'
-import { InvalidLinkCard } from './InvalidLinkCard'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { guestConversation, sendGuestMessage } from '@/client/sdk.gen'
+import type { ChatMessage } from '@/client/types.gen'
+import { isUnauthorized } from '@/lib/api'
+import { browserLang, guestLang, t } from '@/lib/i18n'
 import { useLiveEvents } from '@/lib/live'
-import { useState } from 'react'
+import { Composer } from './Composer'
+import { InvalidLinkCard } from './InvalidLinkCard'
+import { MessageList } from './MessageList'
+import { mergeMessages, newLocalId, type ChatItem } from './messages'
+
+/** After this long without a reply the typing line adds a "taking longer" note. */
+const SLOW_MS = 8000
+
+const guestConversationKey = ['guest', 'conversation'] as const
 
 export function GuestPage() {
-  const { data: me } = useQuery(guestMeOptions())
+  const conversation = useQuery({
+    queryKey: guestConversationKey,
+    queryFn: async () => (await guestConversation({ throwOnError: true })).data,
+    retry: false,
+  })
   const [revoked, setRevoked] = useState(false)
-  useLiveEvents('guest', undefined, () => setRevoked(true))
-  if (revoked) return <InvalidLinkCard />
-  if (!me) return null
-  const lang = guestLang(me.language)
-  const firstName = me.guest_name.split(' ')[0]
-  return (
-    <main className="flex-1 p-6">
-      <div className="t-sans-14 max-w-[75%] rounded-card rounded-br-md bg-background-inverse p-4 text-text-inverse">
-        {t(lang, 'guest.greeting', { name: firstName, unit: me.unit_name })}
+  // Socket pushes, optimistic guest bubbles, and failed sends. Merged with the fetched history in `items`.
+  const [local, setLocal] = useState<ChatItem[]>([])
+  const [inFlight, setInFlight] = useState(0)
+  const [slow, setSlow] = useState(false)
+
+  useLiveEvents(
+    'guest',
+    (event) => {
+      if (event.type !== 'message') return
+      const incoming = event.message as ChatMessage
+      setLocal((prev) =>
+        mergeMessages(
+          // The guest's own optimistic bubble is replaced by the server copy arriving on the socket.
+          prev.filter((i) => !(i.local === 'sending' && incoming.role === 'guest' && i.text === incoming.text)),
+          [incoming],
+        ),
+      )
+    },
+    () => setRevoked(true),
+  )
+
+  useEffect(() => {
+    if (inFlight === 0) return
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [inFlight])
+
+  const send = useCallback(async (text: string, tempId?: string) => {
+    const id = tempId ?? newLocalId()
+    setSlow(false)
+    setLocal((prev) => mergeMessages(prev, [{ id, role: 'guest', text, at: new Date().toISOString(), local: 'sending' }]))
+    setInFlight((n) => n + 1)
+    try {
+      const res = (await sendGuestMessage({ body: { text }, throwOnError: true })).data
+      setLocal((prev) =>
+        mergeMessages(prev.filter((i) => i.id !== id), res.reply ? [res.message, res.reply] : [res.message]),
+      )
+    } catch {
+      setLocal((prev) => prev.map((i) => (i.id === id ? { ...i, local: 'failed' } : i)))
+    } finally {
+      setInFlight((n) => n - 1)
+    }
+  }, [])
+
+  const data = conversation.data
+  const items = useMemo(() => mergeMessages(data?.messages ?? [], local), [data, local])
+
+  if (revoked || isUnauthorized(conversation.error)) return <InvalidLinkCard />
+
+  if (conversation.isError) {
+    const lang = browserLang()
+    return (
+      <div className="flex flex-1 flex-col items-start gap-4 p-6">
+        <p role="alert" className="t-sans-14">
+          {t(lang, 'error.generic')}
+        </p>
+        <Button variant="secondary" onClick={() => void conversation.refetch()}>
+          {t(lang, 'tryAgain')}
+        </Button>
       </div>
-    </main>
+    )
+  }
+
+  if (!data) {
+    return (
+      <div className="flex flex-1 flex-col gap-3 p-6" aria-busy="true">
+        <Skeleton className="h-12 w-3/4" />
+        <Skeleton className="ml-auto h-12 w-2/3" />
+        <Skeleton className="h-12 w-1/2" />
+      </div>
+    )
+  }
+
+  const lang = guestLang(data.reservation.language)
+  const greeting: ChatItem = {
+    id: 'greeting',
+    role: 'agent',
+    text: t(lang, 'guest.greeting', {
+      name: data.reservation.guest_first_name,
+      unit: data.reservation.unit_name,
+    }),
+    at: new Date(conversation.dataUpdatedAt).toISOString(),
+  }
+  const shown = items.length > 0 ? items : [greeting]
+  const pendingTexts = local.filter((i) => i.local === 'sending').map((i) => i.text)
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <MessageList
+        items={shown}
+        lang={lang}
+        typing={inFlight > 0}
+        slow={slow && inFlight > 0}
+        onRetry={(item) => void send(item.text, item.id)}
+      />
+      <Composer lang={lang} pendingTexts={pendingTexts} onSend={(text) => void send(text)} />
+    </div>
   )
 }

@@ -176,3 +176,39 @@ Things worth a manual read, because tests cannot judge them:
 - The "guest waiting without a time" check (`domain/checks.py`) is an EN/DE keyword heuristic: try a few of your own sentences through `promises_wait_without_time` if you care about its limits.
 
 Expected to be unchanged: the browser checks in section 3 still apply (login, guest link, playbook endpoint); the only UI change since then is that input fields are visible on cards.
+
+## 9. G1 walking skeleton (backend)
+
+### Built
+- Guest chat: `GET /api/guest/conversation` and `POST /api/guest/messages` (`app/api/guest.py`, operation ids `guestConversation`, `sendGuestMessage`).
+- Staff board: `GET /api/tickets` and `GET /api/tickets/{ticket_id}` (`app/api/tickets.py`, roles specialist and manager; ids `listTickets`, `getTicket`).
+- Agent turn (`app/use_cases/handle_guest_message.py`): keyword emergency check first (no model call), then Gemini behind `app/ports/llm.py` (adapter `app/adapters/gemini/llm.py`, tier fast, 20 s timeout). Reconcile and `PostgresTicketStore.apply` create or update the case.
+- Model failure: fallback reply in the guest's language, a `needs_human` case, and `agent_turn` (with `error`) plus `agent_error` events on the ticket.
+- Emergency: playbook emergency text (contains 112), no model call, urgent case, conversation flips to human.
+- Migration `0003_conversations`: `conversations`, `messages`, `knowledge_items`.
+- Knowledge import: `uv run python -m app.cli import-arbio` loads published and AI-eligible items (17 of 18) and prints `knowledge=`.
+- Emergency keywords are data in `playbook/playbook.yaml` (`emergency.keywords`, en/de/it/fr/es).
+- Realtime: the guest socket subscribes to `conversation:{id}` and gets `{"type":"message","message":…}` for the guest and agent messages. The staff socket on `board` gets `{"type":"ticket","ticket_id":…}` after each commit.
+- Tokens and latency: one `agent_turn` event per touched ticket; `llm` totals on `TicketDetail`.
+- Tests: 118 passing in total, including 5 use-case tests (`tests/use_cases/`), 4 guest API tests and 3 tickets API tests. They use `tests/fakes.py` `FakeLLM`.
+
+### Manual test (from `BE/` unless noted)
+1. `uv run alembic upgrade head`, then `uv run python -m app.cli import-arbio`. Expect `knowledge=17`.
+2. Put the Gemini key in `BE/.env` (do not copy `.env.example` over it), start the API and the frontend.
+3. As staff, `POST /api/reservations/rsv-3eeb36b503f1/guest-link`, open the returned `/g/…` URL, send "No hot water since this morning". A reply appears.
+4. Log in as `marco@arbiter.test`. The board lists one ticket. Its detail shows `what`, `why`, tasks, and `llm` with calls, tokens and latency.
+5. Break the key on purpose. The guest gets the fallback text, the case still appears, and its events include `agent_error`.
+6. Send "There is a fire in the kitchen". The reply contains 112, the ticket is urgent, and the next guest message gets `reply: null`.
+
+### Contract notes
+- The hub envelope is flat: `Hub.publish(topic, {"type": …})`, not nested under `data`.
+- The guest socket pushes both the guest and the agent message. The frontend dedupes by message id.
+- The use case commits inside a per-reservation lock. Routes publish only after the commit.
+
+### Limitations
+- Gemini was not called live. All automated tests use `FakeLLM`. Step 3 is the first live check.
+- Plain questions with no case: usage is stored in `Message.llm_meta` only, not on a ticket.
+- Conversations flip to human only on emergency. There is no endpoint to hand them back.
+- A human-owned conversation skips agent work: the reply is null and no ticket is touched.
+- The socket push is not covered by an automated test.
+- Knowledge import only upserts. Items removed from `knowledge.json` are not deleted.

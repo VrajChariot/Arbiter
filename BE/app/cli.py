@@ -69,7 +69,8 @@ async def import_arbio_cmd() -> int:
     )
     print(
         f"units={result['units']} guests={result['guests']} "
-        f"reservations={result['reservations']} orphans={result['orphans']}"
+        f"reservations={result['reservations']} knowledge={result['knowledge']} "
+        f"orphans={result['orphans']}"
     )
     return 0
 

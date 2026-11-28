@@ -35,6 +35,8 @@ class CaseType(_Strict):
 
 class EmergencyPolicy(_Strict):
     guest_message: dict[str, str]  # language code -> text; must contain en and de
+    # Words that flag a danger to people, per language. A match skips the model entirely.
+    keywords: dict[str, list[str]]
 
     @model_validator(mode="after")
     def _check(self) -> "EmergencyPolicy":
@@ -44,6 +46,8 @@ class EmergencyPolicy(_Strict):
         for lang, text in self.guest_message.items():
             if "112" not in text:
                 raise ValueError(f"emergency.guest_message['{lang}'] must contain 112")
+        if not any(self.keywords.values()):
+            raise ValueError("emergency.keywords must not be empty")
         return self
 
 

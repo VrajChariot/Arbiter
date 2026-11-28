@@ -1,9 +1,12 @@
 import asyncio
 import contextlib
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.adapters.db import chat_repo
 from app.auth.deps import ws_guest, ws_staff
+from app.db import SessionLocal
 from app.realtime.hub import Hub, Subscription
 
 router = APIRouter()
@@ -72,5 +75,10 @@ async def guest_socket(websocket: WebSocket) -> None:
     guest = await ws_guest(websocket)
     if guest is None:
         return
-    # Topic `conversation:{id}` is added once conversations exist (plan 3.1).
-    await _serve(websocket, set(), watchable=False)
+    async with SessionLocal() as db:
+        ctx = await chat_repo.reservation_context(db, guest.reservation_id)
+        conversation = await chat_repo.ensure_conversation(
+            db, guest.reservation_id, ctx.language, datetime.now(UTC)
+        )
+        await db.commit()
+    await _serve(websocket, {f"conversation:{conversation.id}"}, watchable=False)

@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.db.models import Guest, Reservation, Unit
+from app.adapters.db.models import Guest, KnowledgeItem, Reservation, Unit
 
 Record = dict[str, Any]
 
@@ -25,6 +25,7 @@ class ArbioDataset:
     reservations: list[Record]
     people: list[Record]
     situations: list[Record] = field(default_factory=list)
+    knowledge: list[Record] = field(default_factory=list)
 
 
 def _load(directory: Path, name: str) -> Any:
@@ -40,6 +41,7 @@ def load_arbio(directory: str | Path) -> ArbioDataset:
         reservations=_load(d, "reservations"),
         people=_load(d, "people"),
         situations=_load(d, "situations"),
+        knowledge=_load(d, "knowledge"),
     )
 
 
@@ -95,6 +97,22 @@ def map_reservation(res: Record) -> tuple[Record, Record]:
     return guest, reservation
 
 
+def is_ai_knowledge(item: Record) -> bool:
+    """Only published entries the operator marked as safe for the agent reach the prompt."""
+    return item.get("status") == "published" and item.get("aiEligible") is True
+
+
+def map_knowledge(item: Record) -> Record:
+    rev = item["latestRevision"]
+    return {
+        "id": item["resourceId"],
+        "title": rev["title"],
+        "tags": rev.get("tags") or [],
+        "body": rev["bodyMarkdown"],
+        "links": item.get("links") or [],
+    }
+
+
 async def _upsert(db: AsyncSession, model: Any, rows: list[Record]) -> None:
     if not rows:
         return
@@ -121,9 +139,12 @@ async def import_arbio(db: AsyncSession, ds: ArbioDataset) -> dict[str, Any]:
     await _upsert(db, Unit, units)
     await _upsert(db, Guest, guests)
     await _upsert(db, Reservation, reservations)
+    knowledge = [map_knowledge(k) for k in ds.knowledge if is_ai_knowledge(k)]
+    await _upsert(db, KnowledgeItem, knowledge)
     return {
         "units": len(units),
         "guests": len(guests),
         "reservations": len(reservations),
+        "knowledge": len(knowledge),
         "orphans": orphans,
     }

@@ -130,6 +130,15 @@ class PostgresTicketStore:
         ticket = await self.db.get(Ticket, ticket_id)
         return (await self._cases([ticket]))[0] if ticket else None
 
+    async def list_cases(self, limit: int = 200) -> list[Case]:
+        """Most recently updated cases first (the staff board)."""
+        rows = (
+            (await self.db.execute(select(Ticket).order_by(Ticket.updated_at.desc()).limit(limit)))
+            .scalars()
+            .all()
+        )
+        return await self._cases(list(rows))
+
     async def open_cases(
         self, reservation_id: str | None = None, unit_id: str | None = None
     ) -> list[Case]:

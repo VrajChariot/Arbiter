@@ -23,6 +23,8 @@ from app.adapters.playbook.yaml_provider import YamlPlaybookProvider  # noqa: E4
 from app.db import get_db  # noqa: E402
 from app.domain.playbook import Playbook  # noqa: E402
 from app.main import app  # noqa: E402
+from app.realtime.hub import Hub  # noqa: E402
+from tests.fakes import FakeLLM  # noqa: E402
 
 PLAYBOOK_PATH = Path(__file__).resolve().parents[1] / "playbook" / "playbook.yaml"
 
@@ -65,6 +67,8 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:
     app.dependency_overrides[get_db] = _get_db
     # httpx's ASGITransport does not run the lifespan, so provide what it would.
     app.state.playbook = YamlPlaybookProvider(PLAYBOOK_PATH)
+    app.state.hub = Hub()
+    app.state.llm = FakeLLM()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()

@@ -83,3 +83,15 @@ class TicketEventKind(StrEnum):
     chased = "chased"
     overdue = "overdue"
     linked = "linked"
+    agent_turn = "agent_turn"
+
+
+class ConversationOwner(StrEnum):
+    agent = "agent"
+    human = "human"
+
+
+class MessageRole(StrEnum):
+    guest = "guest"
+    agent = "agent"
+    human = "human"

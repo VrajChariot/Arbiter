@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { getPlaybook, guestExchange, guestLogout, guestMe, health, issueGuestLink, login, logout, me, type Options } from '../sdk.gen';
-import type { GetPlaybookData, GetPlaybookResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse } from '../types.gen';
+import { getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listTickets, login, logout, me, type Options, sendGuestMessage } from '../sdk.gen';
+import type { GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListTicketsData, ListTicketsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse } from '../types.gen';
 
 /**
  * Login
@@ -176,6 +176,77 @@ export const getPlaybookOptions = (options?: Options<GetPlaybookData>) => queryO
         return data;
     },
     queryKey: getPlaybookQueryKey(options)
+});
+
+export const guestConversationQueryKey = (options?: Options<GuestConversationData>) => createQueryKey('guestConversation', options);
+
+/**
+ * Guest Conversation
+ */
+export const guestConversationOptions = (options?: Options<GuestConversationData>) => queryOptions<GuestConversationResponse, DefaultError, GuestConversationResponse, ReturnType<typeof guestConversationQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await guestConversation({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: guestConversationQueryKey(options)
+});
+
+/**
+ * Send Guest Message
+ */
+export const sendGuestMessageMutation = (options?: Partial<Options<SendGuestMessageData>>): UseMutationOptions<SendGuestMessageResponse, SendGuestMessageError, Options<SendGuestMessageData>> => {
+    const mutationOptions: UseMutationOptions<SendGuestMessageResponse, SendGuestMessageError, Options<SendGuestMessageData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await sendGuestMessage({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listTicketsQueryKey = (options?: Options<ListTicketsData>) => createQueryKey('listTickets', options);
+
+/**
+ * List Tickets
+ */
+export const listTicketsOptions = (options?: Options<ListTicketsData>) => queryOptions<ListTicketsResponse, DefaultError, ListTicketsResponse, ReturnType<typeof listTicketsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listTickets({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listTicketsQueryKey(options)
+});
+
+export const getTicketQueryKey = (options: Options<GetTicketData>) => createQueryKey('getTicket', options);
+
+/**
+ * Get Ticket
+ */
+export const getTicketOptions = (options: Options<GetTicketData>) => queryOptions<GetTicketResponse, GetTicketError, GetTicketResponse, ReturnType<typeof getTicketQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getTicket({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getTicketQueryKey(options)
 });
 
 export const healthQueryKey = (options?: Options<HealthData>) => createQueryKey('health', options);

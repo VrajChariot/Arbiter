@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-export type LiveEvent = { type: string; data?: Record<string, unknown> }
+/** Server pushes are `{type, ...payload}`: `ticket` carries `ticket_id`, guest `message` carries `message`. */
+export type LiveEvent = { type: string; data?: Record<string, unknown>; [key: string]: unknown }
 
 const BACKOFF_MS = [1000, 2000, 5000, 10000]
 

@@ -5,8 +5,9 @@ from pathlib import Path
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.adapters.gemini.llm import GeminiLLM
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
-from app.api import auth, guest_auth, playbook, ws
+from app.api import auth, guest, guest_auth, playbook, tickets, ws
 from app.config import get_settings
 from app.realtime.hub import Hub
 
@@ -16,6 +17,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.hub = Hub()
     path = Path(get_settings().playbook_path)
     app.state.playbook = YamlPlaybookProvider(path if path.is_absolute() else BE_ROOT / path)
+    settings = get_settings()
+    app.state.llm = GeminiLLM(
+        api_key=settings.gemini_api_key,
+        models={
+            "lite": settings.gemini_lite_model,
+            "fast": settings.gemini_fast_model,
+            "strong": settings.gemini_strong_model,
+        },
+    )
     yield
 
 
@@ -25,6 +35,8 @@ app = FastAPI(title="Arbiter API", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(guest_auth.router)
 app.include_router(playbook.router)
+app.include_router(guest.router)
+app.include_router(tickets.router)
 app.include_router(ws.router)
 
 

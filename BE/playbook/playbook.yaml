@@ -555,6 +555,13 @@ emergency:
     it: "Se è un'emergenza, chiama subito il 112. Non posso dare consigli medici. Un collega è stato avvisato e ti scriverà qui a breve."
     fr: "S'il s'agit d'une urgence, appelez immédiatement le 112. Je ne peux pas donner de conseils médicaux. Un collègue a été prévenu et vous écrira ici très bientôt."
     es: "Si es una emergencia, llama ahora al 112. No puedo dar consejos médicos. Un compañero ha sido avisado y te escribirá aquí enseguida."
+  # Matched on lowercased text with accents removed. A match skips the model and hands over to a person.
+  keywords:
+    en: [emergency, chest pain, chest hurts, can't breathe, cannot breathe, not breathing, unconscious, passed out, heart attack, stroke, bleeding, overdose, poisoned, gas smell, smell gas, fire, ambulance]
+    de: [notfall, notarzt, brustschmerz, atemnot, kann nicht atmen, bewusstlos, ohnmächtig, herzinfarkt, schlaganfall, blutung, blutet, vergiftung, gasgeruch, gas riecht, feuer, krankenwagen, rettungswagen]
+    it: [emergenza, dolore al petto, non riesco a respirare, svenuto, incosciente, infarto, ictus, sanguinamento, avvelenamento, odore di gas, fuoco, ambulanza]
+    fr: [urgence, douleur thoracique, mal à la poitrine, je ne peux pas respirer, inconscient, évanoui, crise cardiaque, avc, saignement, empoisonnement, odeur de gaz, incendie, ambulance]
+    es: [emergencia, dolor de pecho, no puedo respirar, inconsciente, desmayado, infarto, derrame, sangrado, envenenamiento, olor a gas, fuego, ambulancia]
 
 unit_closure:
   guest_options:

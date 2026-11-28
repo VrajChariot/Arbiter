@@ -8,8 +8,10 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.domain.auth import Role
 from app.domain.enums import (
+    ConversationOwner,
     CreatedBy,
     EventActor,
+    MessageRole,
     Priority,
     Scope,
     TaskKind,
@@ -147,7 +149,7 @@ class Ticket(Base):
     created_by: Mapped[CreatedBy] = mapped_column(_enum(CreatedBy))
     parent_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tickets.id"))
     conversation_id: Mapped[uuid.UUID | None] = mapped_column(
-        sa.Uuid
+        sa.ForeignKey("conversations.id")
     )  # FK added with conversations
     guest_owner_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
     fix_confirmed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
@@ -219,3 +221,45 @@ class TicketEventRow(Base):
     kind: Mapped[TicketEventKind] = mapped_column(_enum(TicketEventKind))
     cause: Mapped[str] = mapped_column(sa.Text)
     data: Mapped[dict] = mapped_column(JSONB, server_default=sa.text("'{}'::jsonb"))
+
+
+class Conversation(Base):
+    """One guest conversation per reservation (the guest chat thread)."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    reservation_id: Mapped[str] = mapped_column(sa.ForeignKey("reservations.id"), unique=True)
+    owner: Mapped[ConversationOwner] = mapped_column(
+        _enum(ConversationOwner), server_default=ConversationOwner.agent.value
+    )
+    language: Mapped[str] = mapped_column(sa.Text, server_default="en")
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("conversations.id"))
+    role: Mapped[MessageRole] = mapped_column(_enum(MessageRole))
+    text: Mapped[str] = mapped_column(sa.Text)
+    at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    llm_meta: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class KnowledgeItem(Base):
+    """Published, AI-eligible knowledge entries imported from knowledge.json."""
+
+    __tablename__ = "knowledge_items"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    title: Mapped[str] = mapped_column(sa.Text)
+    tags: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
+    body: Mapped[str] = mapped_column(sa.Text)
+    links: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
