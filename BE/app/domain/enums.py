@@ -53,3 +53,33 @@ class CreatedBy(StrEnum):
     human = "human"
     manager_event = "manager_event"
     system = "system"
+
+
+class EventActor(StrEnum):
+    agent = "agent"
+    human = "human"
+    field = "field"
+    system = "system"
+
+
+class TicketEventKind(StrEnum):
+    created = "created"
+    updated = "updated"
+    status_changed = "status_changed"
+    priority_overridden = "priority_overridden"
+    assigned = "assigned"
+    close_proposed = "close_proposed"
+    closed = "closed"
+    note = "note"
+    agent_error = "agent_error"
+    task_created = "task_created"
+    task_updated = "task_updated"
+    task_done = "task_done"
+    reopened = "reopened"
+    guest_informed = "guest_informed"
+    fix_confirmed = "fix_confirmed"
+    external_event = "external_event"
+    check_flag = "check_flag"
+    chased = "chased"
+    overdue = "overdue"
+    linked = "linked"

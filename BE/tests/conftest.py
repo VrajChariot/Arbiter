@@ -1,6 +1,8 @@
 import os
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 
+import pytest
 import pytest_asyncio
 import sqlalchemy as sa
 from httpx import ASGITransport, AsyncClient
@@ -19,6 +21,7 @@ from pathlib import Path  # noqa: E402
 from app.adapters.db.models import Base  # noqa: E402
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider  # noqa: E402
 from app.db import get_db  # noqa: E402
+from app.domain.playbook import Playbook  # noqa: E402
 from app.main import app  # noqa: E402
 
 PLAYBOOK_PATH = Path(__file__).resolve().parents[1] / "playbook" / "playbook.yaml"
@@ -65,3 +68,14 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(scope="session")
+def playbook() -> Playbook:
+    return YamlPlaybookProvider(PLAYBOOK_PATH).get()
+
+
+@pytest.fixture
+def now() -> datetime:
+    # Saturday 28 Nov 2026, 10:00 Berlin: the snapshot time of the mock data.
+    return datetime(2026, 11, 28, 9, 0, tzinfo=UTC)

@@ -1,27 +1,12 @@
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 
-import pytest
-
-from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
 from app.domain.enums import Priority, Scope, TaskKind, TaskStatus, TicketStatus
 from app.domain.playbook import Playbook
 from app.domain.tasks import Case, Task, expand_case
 
-PLAYBOOK = Path(__file__).resolve().parents[2] / "playbook" / "playbook.yaml"
 # Saturday 28 Nov 2026, 10:00 Berlin (09:00 UTC): the snapshot time of the mock data.
 NOW = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
-
-
-@pytest.fixture(scope="session")
-def playbook() -> Playbook:
-    return YamlPlaybookProvider(PLAYBOOK).get()
-
-
-@pytest.fixture
-def now() -> datetime:
-    return NOW
 
 
 def make_case(

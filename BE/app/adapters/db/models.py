@@ -7,6 +7,16 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.domain.auth import Role
+from app.domain.enums import (
+    CreatedBy,
+    EventActor,
+    Priority,
+    Scope,
+    TaskKind,
+    TaskStatus,
+    TicketEventKind,
+    TicketStatus,
+)
 
 
 class SessionKind(StrEnum):
@@ -111,3 +121,101 @@ class GuestAccessLink(Base):
     expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+
+
+def _enum(py_enum: type[StrEnum]) -> sa.Enum:
+    return sa.Enum(py_enum, native_enum=False, length=32)
+
+
+class Ticket(Base):
+    """The case (display `ARB-{number}`)."""
+
+    __tablename__ = "tickets"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    number: Mapped[int] = mapped_column(sa.Integer, sa.Identity(), unique=True)
+    title: Mapped[str] = mapped_column(sa.Text)
+    case_type: Mapped[str | None] = mapped_column(sa.Text)
+    scope: Mapped[Scope] = mapped_column(_enum(Scope))
+    status: Mapped[TicketStatus] = mapped_column(_enum(TicketStatus))
+    team: Mapped[str] = mapped_column(sa.Text)
+    priority: Mapped[Priority] = mapped_column(_enum(Priority))
+    priority_reason: Mapped[str | None] = mapped_column(sa.Text)
+    problem: Mapped[str] = mapped_column(sa.Text, server_default="")
+    state: Mapped[dict] = mapped_column(JSONB, server_default=sa.text("'{}'::jsonb"))
+    resolution_note: Mapped[str | None] = mapped_column(sa.Text)
+    created_by: Mapped[CreatedBy] = mapped_column(_enum(CreatedBy))
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tickets.id"))
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.Uuid
+    )  # FK added with conversations
+    guest_owner_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    fix_confirmed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    guest_informed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class TicketReservation(Base):
+    __tablename__ = "ticket_reservations"
+
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"), primary_key=True)
+    reservation_id: Mapped[str] = mapped_column(sa.ForeignKey("reservations.id"), primary_key=True)
+
+
+class TicketUnit(Base):
+    __tablename__ = "ticket_units"
+
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"), primary_key=True)
+    unit_id: Mapped[str] = mapped_column(sa.ForeignKey("units.id"), primary_key=True)
+
+
+class TaskRow(Base):
+    __tablename__ = "tasks"
+    __table_args__ = (sa.UniqueConstraint("ticket_id", "seq"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"))
+    seq: Mapped[int] = mapped_column(sa.Integer)  # display ARB-{n}.{seq}
+    team: Mapped[str] = mapped_column(sa.Text)
+    kind: Mapped[TaskKind] = mapped_column(_enum(TaskKind))
+    title: Mapped[str] = mapped_column(sa.Text)
+    status: Mapped[TaskStatus] = mapped_column(_enum(TaskStatus))
+    assignee_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    assignee_ref: Mapped[str | None] = mapped_column(sa.Text)  # people id (external assignee)
+    assignee_name: Mapped[str | None] = mapped_column(sa.Text)
+    waiting_on: Mapped[str | None] = mapped_column(sa.Text)
+    due_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    priority: Mapped[Priority] = mapped_column(_enum(Priority))
+    blocks_closure: Mapped[bool] = mapped_column(sa.Boolean)
+    result_note: Mapped[str | None] = mapped_column(sa.Text)
+    playbook_step: Mapped[str | None] = mapped_column(sa.Text)
+    created_by: Mapped[CreatedBy] = mapped_column(_enum(CreatedBy))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class TicketEventRow(Base):
+    """Append-only audit trail: every change to a case or task, with its cause."""
+
+    __tablename__ = "ticket_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"))
+    task_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tasks.id"))
+    at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    actor: Mapped[EventActor] = mapped_column(_enum(EventActor))
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    kind: Mapped[TicketEventKind] = mapped_column(_enum(TicketEventKind))
+    cause: Mapped[str] = mapped_column(sa.Text)
+    data: Mapped[dict] = mapped_column(JSONB, server_default=sa.text("'{}'::jsonb"))

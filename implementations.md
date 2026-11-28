@@ -143,7 +143,13 @@ Pure, no IO, no LLM, covered by `tests/domain` (93 tests in the suite).
 - `domain/checks.py`: `find_issues` for closed-without-guest-told, guest-waiting-without-time (EN/DE heuristic), task without owner (after 15 min), overdue, no next step, cleaning not moved with check-out, old departure cleaning after an extension, request with a wrong team.
 - Design notes: rule 11 links open cases of the same owning team in the affected units to a building-wide parent. The unit-hold checks (plan C.9) are not built yet. `job_done_but_problem_persists` is raised by the reconciler.
 
+### Persistence for cases and tasks (migration `0002_cases_and_tasks`)
+- Tables: `tickets` (the case; `number` identity gives `ARB-n`), `tasks`, `ticket_reservations`, `ticket_units`, `ticket_events` (append-only audit trail with a cause on every row).
+- `ports/tickets.py` (`TicketStore` protocol) and `adapters/db/ticket_store.py` (`PostgresTicketStore`): `open_cases(reservation, unit)` for ID routing, `get_case`, and `apply(commands, now)` which applies a reconciler batch inside the caller's transaction and returns created ids, touched ids and flags.
+- The closure rule is enforced in the store: a case reaches `resolved_by_agent` only when `closure_blockers` is empty. An agent "resolve" with open work is downgraded to `close_proposed` with the blockers on the record; creating an invalid resolved case raises.
+- Status follows the open tasks (`derived_status`); a reopened fix task clears `fix_confirmed_at` and reopens the case.
+- Tested end to end against Postgres (reconcile then apply): same problem updates the case, S01 technician note then fix then guest told ends in `close_proposed`, reopen, building-wide parent linking. 106 tests in total.
+
 ### Not built yet (next)
-- Persistence for cases and tasks (tickets, tasks, events tables, `TicketStore`, applying commands in one transaction).
-- C.4 data import of people, jobs, locks, knowledge, emails and conversations.
-- Conversations and the thin agent (3.1 to 3.3), event ingestion (C.5), scheduler (C.6), replay (C.7), unit holds (C.9).
+- C.4 data import of people, jobs, locks, knowledge, emails and conversations; resolving a technician's `assignee_ref` from the people table.
+- Conversations and the thin agent (3.1 to 3.3), event ingestion (C.5), scheduler (C.6), replay (C.7), unit holds (C.9), board and drawer UI (C.8).
