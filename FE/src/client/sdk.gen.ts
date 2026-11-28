@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { HealthData, HealthResponses } from './types.gen';
+import type { GetPlaybookData, GetPlaybookResponses, GuestExchangeData, GuestExchangeErrors, GuestExchangeResponses, GuestLogoutData, GuestLogoutResponses, GuestMeData, GuestMeResponses, HealthData, HealthResponses, IssueGuestLinkData, IssueGuestLinkErrors, IssueGuestLinkResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,60 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Login
+ */
+export const login = <ThrowOnError extends boolean = false>(options: Options<LoginData, ThrowOnError>): RequestResult<LoginResponses, LoginErrors, ThrowOnError> => (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
+    url: '/api/auth/login',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Logout
+ */
+export const logout = <ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>): RequestResult<LogoutResponses, unknown, ThrowOnError> => (options?.client ?? client).post<LogoutResponses, unknown, ThrowOnError>({ url: '/api/auth/logout', ...options });
+
+/**
+ * Me
+ */
+export const me = <ThrowOnError extends boolean = false>(options?: Options<MeData, ThrowOnError>): RequestResult<MeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<MeResponses, unknown, ThrowOnError>({ url: '/api/auth/me', ...options });
+
+/**
+ * Guest Exchange
+ */
+export const guestExchange = <ThrowOnError extends boolean = false>(options: Options<GuestExchangeData, ThrowOnError>): RequestResult<GuestExchangeResponses, GuestExchangeErrors, ThrowOnError> => (options.client ?? client).post<GuestExchangeResponses, GuestExchangeErrors, ThrowOnError>({
+    url: '/api/auth/guest/exchange',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Guest Me
+ */
+export const guestMe = <ThrowOnError extends boolean = false>(options?: Options<GuestMeData, ThrowOnError>): RequestResult<GuestMeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GuestMeResponses, unknown, ThrowOnError>({ url: '/api/auth/guest/me', ...options });
+
+/**
+ * Guest Logout
+ */
+export const guestLogout = <ThrowOnError extends boolean = false>(options?: Options<GuestLogoutData, ThrowOnError>): RequestResult<GuestLogoutResponses, unknown, ThrowOnError> => (options?.client ?? client).post<GuestLogoutResponses, unknown, ThrowOnError>({ url: '/api/auth/guest/logout', ...options });
+
+/**
+ * Issue Guest Link
+ */
+export const issueGuestLink = <ThrowOnError extends boolean = false>(options: Options<IssueGuestLinkData, ThrowOnError>): RequestResult<IssueGuestLinkResponses, IssueGuestLinkErrors, ThrowOnError> => (options.client ?? client).post<IssueGuestLinkResponses, IssueGuestLinkErrors, ThrowOnError>({ url: '/api/reservations/{reservation_id}/guest-link', ...options });
+
+/**
+ * Get Playbook
+ */
+export const getPlaybook = <ThrowOnError extends boolean = false>(options?: Options<GetPlaybookData, ThrowOnError>): RequestResult<GetPlaybookResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetPlaybookResponses, unknown, ThrowOnError>({ url: '/api/playbook', ...options });
 
 /**
  * Health

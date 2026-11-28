@@ -1,26 +1,66 @@
-# FastAPI + React template
+# Arbiter
 
-- `BE/` — FastAPI, managed with [uv](https://docs.astral.sh/uv/), type-checked with [Pyrefly](https://pyrefly.org)
-- `FE/` — React + TypeScript + Vite, TanStack Query, managed with pnpm
+Every guest problem, decided and tracked until fixed. One case engine with three views: guest chat and voice, a human ops console, and a self-updating ticket board. Built for the Big Berlin Hack, Arbio track "From Guest Problem to Fixed".
 
-## Run
+## What came from the starter
 
-```sh
-# backend (http://localhost:8000)
-cd BE && uv sync && uv run uvicorn app.main:app --reload
+The repo started from the generic template <https://github.com/VrajChariot/Fastapi-React-template> (first commit "Initial commit from generic starter"): FastAPI + uv + Pyrefly in `BE/`, React + Vite + Tailwind + TanStack Query + pnpm in `FE/`, the `/api/health` endpoint and the generated API client setup. Everything else (Compose, Postgres, migrations, auth, data import, design tokens, CI, all product code) was written at the event.
 
-# frontend (http://localhost:5173, proxies /api -> :8000)
-cd FE && pnpm install && pnpm dev
-```
-
-## Checks
+## Setup
 
 ```sh
-cd BE && uv run pyrefly check
-cd FE && pnpm build && pnpm lint
+docker compose up -d                      # Postgres 17 (+ arbiter_test DB) and Mailpit (UI http://localhost:8025)
+cd BE
+cp .env.example .env                      # set SESSION_SECRET (32+ chars) and SEED_STAFF_PASSWORD
+uv sync
+uv run alembic upgrade head
+uv run python -m app.cli import-arbio     # loads BE/data/arbio (units, reservations, guests)
+uv run python -m app.cli seed-staff       # staff and field users derived from people.json
+uv run uvicorn app.main:app --reload --workers 1   # one worker: the realtime hub is in-process
+cd ../FE && pnpm install && pnpm dev      # http://localhost:5173, proxies /api (and WebSockets) to :8000
 ```
 
-Endpoint: `GET /api/health` → `{"status":"ok"}`
+Guest links (the guest has no account): `uv run python -m app.cli issue-guest-links --limit 3`.
+
+Checks: `cd BE && uv run ruff check && uv run pyrefly check && uv run pytest` and `cd FE && pnpm build && pnpm lint`.
+
+After any backend API change: run the backend, then `cd FE && pnpm gen` and commit `FE/src/client`.
+
+## Authentication
+
+| Principal | Mechanism | Cookie |
+|---|---|---|
+| Staff (specialist, manager) | email + password, DB session (12 h) | `arbiter_staff` |
+| Guest | reusable magic link per reservation, DB session scoped to that reservation | `arbiter_guest` |
+| Field (technicians, cleaning partners, Field Ops) | no login; signed 7-day link per ticket assignment (`/f/:token`) | none |
+
+Two cookie names let a guest tab and a console tab stay open in the same browser. Only token hashes are stored.
+
+Staff users are derived from `BE/data/arbio/people.json` (`app/adapters/arbio_people.py`): Guest Communication employees are specialists, Property Managers and Guest Experience are managers, Field Ops employees and technician / cleaning-partner companies with an email are field users. All staff share `SEED_STAFF_PASSWORD`; field users have no password.
+
+## Data mapping
+
+Mock data: `BE/data/arbio/` (invented; snapshot Sat 28 Nov 2026, 10:00 Europe/Berlin). Source: <https://github.com/Namainchick/arbio-bbh-2026>. `import-arbio` upserts by id in one transaction, stores each full original record in `raw`, and skips reservations whose unit is unknown (reported as `orphans`).
+
+| Table.column | Source |
+|---|---|
+| `units.id` | unit `resourceId` |
+| `units.name` | `unit.profile.name` |
+| `units.address` | first `profile.address.fullAddress` found on unit, building, property (a unit's own value wins) |
+| `units.city` | city layer `city`, found via `pmsId` / `parent` (unit, building, property, city) |
+| `units.building` | building layer `idReference` |
+| `units.access_notes` | `unit.operationalInfo.notes` |
+| `units.raw` | `{unit, building, property, city}` layer records, so Wi-Fi, check-in steps and equipment are never lost |
+| `guests.id` | `{reservation resourceId}-guest` (guests are inline on reservations) |
+| `guests.name/email/phone` | `guest.fullName/email/phone` |
+| `guests.language` | `guest.preferredLanguage` (`en`, `de`, `it`, `fr`, `es`), default `en` |
+| `guests.emergency_contact` | null (not in the data) |
+| `reservations.id` | `resourceId` |
+| `reservations.unit_id` | `unitResourceId` |
+| `reservations.check_in/check_out` | `arrivalDate` / `departureDate` |
+| `reservations.status` | `lifecycleState` (`completed`, `confirmed`, `during_stay`, `pre_checkin`, `cancelled`) |
+
+`evals/arbio_cases.jsonl` holds the 14 example situations (S01 to S14) verbatim, one per line. Not yet imported (read directly when needed): conversations, knowledge, smart locks and access codes, cleaning and repair jobs, emails.
 
 ## API client generation
 

@@ -5,6 +5,148 @@ export type ClientOptions = {
 };
 
 /**
+ * CaseType
+ */
+export type CaseType = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Signals
+     */
+    signals: Array<string>;
+    scope: Scope;
+    /**
+     * Team
+     */
+    team: string;
+    /**
+     * Notify Teams
+     */
+    notify_teams?: Array<string>;
+    default_priority: Priority;
+    /**
+     * Agent May Resolve
+     */
+    agent_may_resolve: boolean;
+    /**
+     * Steps
+     */
+    steps: Array<string>;
+    /**
+     * Escalate When
+     */
+    escalate_when: Array<string>;
+    /**
+     * Closes When
+     */
+    closes_when: string;
+    /**
+     * Guest Message
+     */
+    guest_message: string;
+    /**
+     * Allow Web Search
+     */
+    allow_web_search?: boolean;
+    /**
+     * Unsettled
+     */
+    unsettled?: Array<string>;
+};
+
+/**
+ * ClosurePolicy
+ */
+export type ClosurePolicy = {
+    /**
+     * Guest Options
+     */
+    guest_options: Array<string>;
+};
+
+/**
+ * EmergencyPolicy
+ */
+export type EmergencyPolicy = {
+    /**
+     * Guest Message
+     */
+    guest_message: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * GuestExchangeRequest
+ */
+export type GuestExchangeRequest = {
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * GuestLinkResult
+ */
+export type GuestLinkResult = {
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
+ * GuestMe
+ */
+export type GuestMe = {
+    /**
+     * Reservation Id
+     */
+    reservation_id: string;
+    /**
+     * Guest Name
+     */
+    guest_name: string;
+    /**
+     * Unit Name
+     */
+    unit_name: string;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Check In
+     */
+    check_in: string;
+    /**
+     * Check Out
+     */
+    check_out: string;
+};
+
+/**
+ * HTTPValidationError
+ */
+export type HttpValidationError = {
+    /**
+     * Detail
+     */
+    detail?: Array<ValidationError>;
+};
+
+/**
  * Health
  */
 export type Health = {
@@ -13,6 +155,309 @@ export type Health = {
      */
     status: string;
 };
+
+/**
+ * LoginRequest
+ */
+export type LoginRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
+ * LoginResult
+ */
+export type LoginResult = {
+    /**
+     * Status
+     */
+    status: 'ok' | 'second_factor_required';
+    me?: StaffMe | null;
+    /**
+     * Challenge Id
+     */
+    challenge_id?: string | null;
+};
+
+/**
+ * Playbook
+ */
+export type Playbook = {
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Teams
+     */
+    teams: Array<Team>;
+    /**
+     * Response Targets
+     */
+    response_targets: {
+        [key in Priority]?: string;
+    };
+    /**
+     * Guardrails
+     */
+    guardrails: Array<string>;
+    /**
+     * Case Types
+     */
+    case_types: Array<CaseType>;
+    emergency: EmergencyPolicy;
+    unit_closure: ClosurePolicy;
+};
+
+/**
+ * Priority
+ */
+export type Priority = 'low' | 'medium' | 'high' | 'urgent';
+
+/**
+ * Role
+ */
+export type Role = 'specialist' | 'manager' | 'field';
+
+/**
+ * Scope
+ */
+export type Scope = 'reservation' | 'unit' | 'multi_unit';
+
+/**
+ * StaffMe
+ */
+export type StaffMe = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Name
+     */
+    name: string;
+    role: Role;
+    /**
+     * Team
+     */
+    team?: string | null;
+};
+
+/**
+ * Team
+ */
+export type Team = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description?: string;
+};
+
+/**
+ * ValidationError
+ */
+export type ValidationError = {
+    /**
+     * Location
+     */
+    loc: Array<string | number>;
+    /**
+     * Message
+     */
+    msg: string;
+    /**
+     * Error Type
+     */
+    type: string;
+    /**
+     * Input
+     */
+    input?: unknown;
+    /**
+     * Context
+     */
+    ctx?: {
+        [key: string]: unknown;
+    };
+};
+
+export type LoginData = {
+    body: LoginRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/login';
+};
+
+export type LoginErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LoginError = LoginErrors[keyof LoginErrors];
+
+export type LoginResponses = {
+    /**
+     * Successful Response
+     */
+    200: LoginResult;
+};
+
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type LogoutResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type MeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
+};
+
+export type MeResponses = {
+    /**
+     * Successful Response
+     */
+    200: StaffMe;
+};
+
+export type MeResponse = MeResponses[keyof MeResponses];
+
+export type GuestExchangeData = {
+    body: GuestExchangeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/guest/exchange';
+};
+
+export type GuestExchangeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GuestExchangeError = GuestExchangeErrors[keyof GuestExchangeErrors];
+
+export type GuestExchangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: GuestMe;
+};
+
+export type GuestExchangeResponse = GuestExchangeResponses[keyof GuestExchangeResponses];
+
+export type GuestMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/guest/me';
+};
+
+export type GuestMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: GuestMe;
+};
+
+export type GuestMeResponse = GuestMeResponses[keyof GuestMeResponses];
+
+export type GuestLogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/guest/logout';
+};
+
+export type GuestLogoutResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type GuestLogoutResponse = GuestLogoutResponses[keyof GuestLogoutResponses];
+
+export type IssueGuestLinkData = {
+    body?: never;
+    path: {
+        /**
+         * Reservation Id
+         */
+        reservation_id: string;
+    };
+    query?: never;
+    url: '/api/reservations/{reservation_id}/guest-link';
+};
+
+export type IssueGuestLinkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type IssueGuestLinkError = IssueGuestLinkErrors[keyof IssueGuestLinkErrors];
+
+export type IssueGuestLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: GuestLinkResult;
+};
+
+export type IssueGuestLinkResponse = IssueGuestLinkResponses[keyof IssueGuestLinkResponses];
+
+export type GetPlaybookData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/playbook';
+};
+
+export type GetPlaybookResponses = {
+    /**
+     * Successful Response
+     */
+    200: Playbook;
+};
+
+export type GetPlaybookResponse = GetPlaybookResponses[keyof GetPlaybookResponses];
 
 export type HealthData = {
     body?: never;
