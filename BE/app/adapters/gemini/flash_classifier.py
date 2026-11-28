@@ -30,7 +30,8 @@ def _describe(key: str, q: Q) -> str:
     if isinstance(q, ChoiceQ):
         options = "; ".join(f"{k}: {v}" for k, v in q.options.items())
         return f"- {key} (one of [{', '.join(q.options)}]): {q.instructions} Options: {options}"
-    assert isinstance(q, ScoreQ)
+    if not isinstance(q, ScoreQ):
+        raise TypeError(f"Unsupported question type: {type(q).__name__}")
     return f"- {key} (one of [{', '.join(q.levels)}]): {q.instructions}"
 
 

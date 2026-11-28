@@ -16,7 +16,8 @@ def _question_payload(q: Q) -> dict[str, Any]:
         return {"type": "noul", "criteria": criteria, "instructions": q.instructions}
     if isinstance(q, ChoiceQ):
         return {"type": "choice", "criteria": q.options, "instructions": q.instructions}
-    assert isinstance(q, ScoreQ)
+    if not isinstance(q, ScoreQ):
+        raise TypeError(f"Unsupported question type: {type(q).__name__}")
     criteria = {level: level for level in q.levels}
     return {"type": "choice", "criteria": criteria, "instructions": q.instructions}
 
