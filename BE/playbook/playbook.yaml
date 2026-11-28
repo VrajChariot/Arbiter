@@ -35,6 +35,14 @@ response_targets:
   medium: The same working day
   low: Within 24 hours
 
+# Minutes until a task is due (HOW_WE_WORK.md: urgent at once, high 2 h, medium same working day, low 24 h).
+# null = end of the same working day (Mon-Fri 18:00 Europe/Berlin; after that or on a weekend, the next working day).
+response_minutes:
+  urgent: 0
+  high: 120
+  medium: null
+  low: 1440
+
 guardrails:
   - "Fix first, compensate second. Try to solve the problem yourself before handing over."
   - "Hand over to a team, not a person. Guest Communication stays responsible for the guest and keeps them informed."

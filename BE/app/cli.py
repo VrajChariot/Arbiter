@@ -105,6 +105,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("seed-staff")
     sub.add_parser("import-arbio")
+    sub.add_parser("smoke")
     links = sub.add_parser("issue-guest-links")
     links.add_argument("--limit", type=int, default=10)
     links.add_argument(
@@ -116,6 +117,11 @@ def main() -> int:
         try:
             if args.cmd == "seed-staff":
                 return await seed_staff()
+            if args.cmd == "smoke":
+                from app.smoke import run_smoke
+
+                path = Path(get_settings().playbook_path)
+                return await run_smoke(path if path.is_absolute() else BE_ROOT / path)
             if args.cmd == "import-arbio":
                 return await import_arbio_cmd()
             return await issue_guest_links_cmd(args.limit, args.reservation)

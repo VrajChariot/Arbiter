@@ -125,3 +125,25 @@ Not yet verified: the GitHub Actions workflow (needs a push), the 360 px and Ger
 
 ## 6. Next
 G1 walking skeleton (plan Phase 3): conversations and messages, ticket store, minimal Gemini turn, guest chat page, board v0. Before that, the partner smoke script once the keys are in.
+
+## 7. Added since the first three commits
+
+### Partner smoke script (plan 2.2): `cd BE && uv run python -m app.cli smoke`
+One real call per service, in parallel; prints `service status ms detail`, exits non-zero on any failure. Last run, all OK:
+- Gemini: `gemini-3.5-flash-lite`, `gemini-3.8-flash` and `gemini-4-neon` all accepted (the plan's model IDs are real for this key).
+- Decision 1 (`models/gemini-decision-1`, v1beta, `client.aio.decisions.create`): 5 of 5 sample messages classified correctly in EN and DE (confidence 0.55 to 0.99; the weakest is "There is no hot water" at 0.55). About 400 ms per call.
+- Tavily: 3 results for "pharmacy near Alexanderplatz Berlin". Gradium: token endpoint answers (the token is never printed).
+- Not yet done: Aikido (manual).
+
+### Phase C core, domain only (plan C.1 to C.3; no database yet)
+Pure, no IO, no LLM, covered by `tests/domain` (93 tests in the suite).
+- `domain/sla.py`: `due_at` from priority; medium = end of the working day (Mon to Fri 18:00 Berlin, next working day after 18:00 or on weekends; public holidays not modelled). Playbook gained `response_minutes`.
+- `domain/tasks.py`: `Case`, `Task`, `expand_case` (owner/decision task, execution tasks for maintenance, cleaning and field ops, a `guest_contact` task, non-blocking `info` tasks), `closure_blockers` / `can_resolve` (fix confirmed, guest told, blocking tasks done, resolution note, no active hold), `derived_status`, `owner_line` (`Fix: ... · Guest: ...`).
+- `domain/events.py` + `domain/reconcile.py`: `reconcile(event, analysis, candidates, playbook, now) -> list[Command]` implementing rules 1 to 12 of plan C.2. Commands: create case, update case, add/update task, reopen, set facts, propose close, set priority, link case, flag.
+- `domain/checks.py`: `find_issues` for closed-without-guest-told, guest-waiting-without-time (EN/DE heuristic), task without owner (after 15 min), overdue, no next step, cleaning not moved with check-out, old departure cleaning after an extension, request with a wrong team.
+- Design notes: rule 11 links open cases of the same owning team in the affected units to a building-wide parent. The unit-hold checks (plan C.9) are not built yet. `job_done_but_problem_persists` is raised by the reconciler.
+
+### Not built yet (next)
+- Persistence for cases and tasks (tickets, tasks, events tables, `TicketStore`, applying commands in one transaction).
+- C.4 data import of people, jobs, locks, knowledge, emails and conversations.
+- Conversations and the thin agent (3.1 to 3.3), event ingestion (C.5), scheduler (C.6), replay (C.7), unit holds (C.9).

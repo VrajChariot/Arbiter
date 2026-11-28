@@ -54,7 +54,9 @@ class ClosurePolicy(_Strict):
 class Playbook(_Strict):
     version: int
     teams: list[Team]
-    response_targets: dict[Priority, str]  # how fast each priority is handled
+    response_targets: dict[Priority, str]  # how fast each priority is handled (display text)
+    # Minutes until a task of that priority is due. null = end of the same working day.
+    response_minutes: dict[Priority, int | None]
     guardrails: list[str]  # rules that hold for every case; go into the agent's system prompt
     case_types: list[CaseType]
     emergency: EmergencyPolicy
@@ -70,9 +72,15 @@ class Playbook(_Strict):
             raise ValueError("duplicate case type ids")
         if not self.case_types:
             raise ValueError("at least one case type is required")
-        missing = set(Priority) - set(self.response_targets)
-        if missing:
-            raise ValueError(f"response_targets missing: {sorted(p.value for p in missing)}")
+        for name, table in (
+            ("response_targets", self.response_targets),
+            ("response_minutes", self.response_minutes),
+        ):
+            missing = set(Priority) - set(table)
+            if missing:
+                raise ValueError(f"{name} missing: {sorted(p.value for p in missing)}")
+        if any(m is not None and m < 0 for m in self.response_minutes.values()):
+            raise ValueError("response_minutes must not be negative")
         known = set(team_ids)
         for case in self.case_types:
             for team in [case.team, *case.notify_teams]:
