@@ -3,6 +3,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.agent.decision import HandoffCard
 from app.domain.enums import (
     EventActor,
     Priority,
@@ -65,6 +66,7 @@ class TicketDetail(TicketSummary):
     what: str
     why: str
     resolution_note: str | None
+    handoff_card: HandoffCard | None = None
     tasks: list[TaskView]
     events: list[EventView]
     llm: LlmUsage

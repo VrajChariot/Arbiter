@@ -84,6 +84,7 @@ class TicketEventKind(StrEnum):
     overdue = "overdue"
     linked = "linked"
     agent_turn = "agent_turn"
+    handoff = "handoff"
 
 
 class ConversationOwner(StrEnum):

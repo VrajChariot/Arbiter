@@ -6,8 +6,10 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from app.adapters.gemini.llm import GeminiLLM
+from app.adapters.mail.notifier import MailpitNotifier
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
-from app.api import auth, guest, guest_auth, playbook, tickets, ws
+from app.adapters.tavily.lookup import TavilyWebLookup
+from app.api import auth, guest, guest_auth, notifications, playbook, tickets, ws
 from app.auth.ratelimit import (
     GUEST_MESSAGE_WINDOW_S,
     GUEST_MESSAGES,
@@ -21,12 +23,13 @@ from app.realtime.hub import Hub
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    app.state.hub = Hub()
+    hub = Hub()
+    app.state.hub = hub
     app.state.login_limiter = RateLimiter(LOGIN_ATTEMPTS, LOGIN_WINDOW_S)
     app.state.guest_message_limiter = RateLimiter(GUEST_MESSAGES, GUEST_MESSAGE_WINDOW_S)
-    path = Path(get_settings().playbook_path)
-    app.state.playbook = YamlPlaybookProvider(path if path.is_absolute() else BE_ROOT / path)
     settings = get_settings()
+    path = Path(settings.playbook_path)
+    app.state.playbook = YamlPlaybookProvider(path if path.is_absolute() else BE_ROOT / path)
     app.state.llm = GeminiLLM(
         api_key=settings.gemini_api_key,
         models={
@@ -34,6 +37,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             "fast": settings.gemini_fast_model,
             "strong": settings.gemini_strong_model,
         },
+    )
+    app.state.web_lookup = TavilyWebLookup(api_key=settings.tavily_api_key)
+    app.state.notifier = MailpitNotifier(
+        hub=hub,
+        smtp_host=settings.smtp_host,
+        smtp_port=settings.smtp_port,
+        mail_from=settings.mail_from,
     )
     yield
 
@@ -46,6 +56,7 @@ app.include_router(guest_auth.router)
 app.include_router(playbook.router)
 app.include_router(guest.router)
 app.include_router(tickets.router)
+app.include_router(notifications.router)
 app.include_router(ws.router)
 
 

@@ -25,6 +25,15 @@ FALLBACK_REPLY: dict[str, str] = {
     ),
 }
 
+# Used when a playbook rule requires a colleague instead of an automatic resolution (plan 4.3).
+HANDOFF_REPLY: dict[str, str] = {
+    "en": "I've passed this to a colleague who will reply here shortly.",
+    "de": "Ich habe das an einen Kollegen weitergegeben, der sich hier gleich bei dir meldet.",
+    "it": "Ho passato la richiesta a un collega che ti risponderà qui a breve.",
+    "fr": "J'ai transmis votre message à un collègue qui vous répondra ici très bientôt.",
+    "es": "He pasado tu mensaje a un compañero que te responderá aquí enseguida.",
+}
+
 
 def language_or_default(language: str | None) -> str:
     code = (language or "").strip().lower()[:2]

@@ -6,7 +6,9 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db.models import (
+    Conversation,
     Guest,
+    Message,
     Reservation,
     Ticket,
     TicketEventRow,
@@ -15,7 +17,9 @@ from app.adapters.db.models import (
     Unit,
 )
 from app.adapters.db.ticket_store import PostgresTicketStore
-from app.domain.enums import TicketEventKind
+from app.agent.decision import HandoffCard
+from app.domain.chat import GuestCaseStatus, GuestCaseSummary
+from app.domain.enums import CLOSED_STATUSES, MessageRole, TicketEventKind, TicketStatus
 from app.domain.playbook import Playbook
 from app.domain.tasks import Case, owner_line
 from app.domain.ticket_views import (
@@ -26,6 +30,39 @@ from app.domain.ticket_views import (
     TicketDetail,
     TicketSummary,
 )
+
+_GUEST_TEAM_LABEL: dict[str, dict[str, str]] = {
+    "en": {
+        "maintenance": "Our maintenance team is handling the repair",
+        "property_management": "Our local property team is coordinating this",
+        "cleaning": "Our housekeeping team is on it",
+        "field_ops": "Our local team on site is handling this",
+        "guest_experience": "A guest experience colleague is reviewing your case",
+        "central_ops": "Our reservations team is checking availability",
+        "finops": "Our billing team is checking this",
+        "guest_comms": "A colleague from guest support will follow up here",
+    },
+    "de": {
+        "maintenance": "Unser Technikteam kümmert sich um die Reparatur",
+        "property_management": "Unser lokales Property-Team koordiniert das",
+        "cleaning": "Unser Reinigungsteam kümmert sich darum",
+        "field_ops": "Unser Team vor Ort kümmert sich darum",
+        "guest_experience": "Ein Kollege aus dem Guest-Experience-Team prüft deinen Fall",
+        "central_ops": "Unser Reservierungsteam prüft die Verfügbarkeit",
+        "finops": "Unser Abrechnungsteam prüft das",
+        "guest_comms": "Ein Kollege aus der Gästebetreuung meldet sich hier bei dir",
+    },
+}
+
+_GUEST_RESOLVED_LINE = {
+    "en": "Answered and resolved for your stay",
+    "de": "Für deinen Aufenthalt beantwortet und erledigt",
+}
+
+_GUEST_PROPOSED_CLOSE_LINE = {
+    "en": "Marked as fixed — our team is closing this out",
+    "de": "Als erledigt vermerkt — unser Team schließt den Fall ab",
+}
 
 
 async def _names(
@@ -152,6 +189,12 @@ async def get_ticket(
     ]
     llm = _llm_usage(event_rows)
 
+    handoff_card: HandoffCard | None = None
+    if ticket.conversation_id is not None:
+        conv = await db.get(Conversation, ticket.conversation_id)
+        if conv is not None and conv.handoff_card:
+            handoff_card = HandoffCard.model_validate(conv.handoff_card)
+
     state = ticket.state or {}
     return TicketDetail(
         **summary.model_dump(),
@@ -159,10 +202,101 @@ async def get_ticket(
         what=state.get("what", ""),
         why=state.get("why", ""),
         resolution_note=case.resolution_note,
+        handoff_card=handoff_card,
         tasks=tasks,
         events=events,
         llm=llm,
     )
+
+
+def _guest_status(status: TicketStatus) -> GuestCaseStatus:
+    if status in CLOSED_STATUSES:
+        return "resolved"
+    if status is TicketStatus.close_proposed or status is TicketStatus.in_progress:
+        return "in_progress"
+    if status is TicketStatus.waiting:
+        return "waiting"
+    return "open"
+
+
+def _guest_next_step(ticket: Ticket, lang: str) -> str:
+    loc = "de" if lang == "de" else "en"
+    if ticket.status in CLOSED_STATUSES:
+        return _GUEST_RESOLVED_LINE[loc]
+    if ticket.status is TicketStatus.close_proposed:
+        return _GUEST_PROPOSED_CLOSE_LINE[loc]
+    labels = _GUEST_TEAM_LABEL[loc]
+    return labels.get(ticket.team, labels["guest_comms"])
+
+
+async def list_guest_cases(
+    db: AsyncSession,
+    *,
+    conversation_id: uuid.UUID,
+    messages: Sequence[Message],
+    language: str,
+) -> list[GuestCaseSummary]:
+    """Guest-facing case cards anchored to the first agent reply that created each case."""
+    tickets = (
+        (
+            await db.execute(
+                sa.select(Ticket)
+                .where(Ticket.conversation_id == conversation_id)
+                .order_by(Ticket.number)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not tickets:
+        return []
+
+    update_counts: dict[uuid.UUID, int] = defaultdict(int)
+    event_counts = await db.execute(
+        sa.select(TicketEventRow.ticket_id, sa.func.count())
+        .where(
+            TicketEventRow.ticket_id.in_([t.id for t in tickets]),
+            TicketEventRow.kind.in_(
+                (
+                    TicketEventKind.created,
+                    TicketEventKind.updated,
+                    TicketEventKind.fix_confirmed,
+                    TicketEventKind.close_proposed,
+                    TicketEventKind.closed,
+                    TicketEventKind.reopened,
+                )
+            ),
+        )
+        .group_by(TicketEventRow.ticket_id)
+    )
+    for tid, cnt in event_counts:
+        update_counts[tid] = cnt
+
+    anchor_by_ticket: dict[str, str] = {}
+    last_agent_id: str | None = None
+    for m in messages:
+        if m.role is MessageRole.agent:
+            last_agent_id = str(m.id)
+            for tid_str in (m.llm_meta or {}).get("ticket_ids") or []:
+                anchor_by_ticket.setdefault(str(tid_str), str(m.id))
+
+    out: list[GuestCaseSummary] = []
+    for t in tickets:
+        state = t.state or {}
+        what = state.get("what") or t.problem or t.title
+        out.append(
+            GuestCaseSummary(
+                id=str(t.id),
+                number=t.number,
+                what=what,
+                next_step=_guest_next_step(t, language),
+                status=_guest_status(t.status),
+                anchor_message_id=anchor_by_ticket.get(str(t.id), last_agent_id),
+                updated_at=t.updated_at,
+                update_count=max(1, update_counts[t.id]),
+            )
+        )
+    return out
 
 
 def _llm_usage(events: Sequence[TicketEventRow]) -> LlmUsage:

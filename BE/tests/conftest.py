@@ -31,7 +31,7 @@ from app.db import get_db  # noqa: E402
 from app.domain.playbook import Playbook  # noqa: E402
 from app.main import app  # noqa: E402
 from app.realtime.hub import Hub  # noqa: E402
-from tests.fakes import FakeLLM  # noqa: E402
+from tests.fakes import FakeLLM, FakeWebLookup, RecordingNotifier  # noqa: E402
 
 PLAYBOOK_PATH = Path(__file__).resolve().parents[1] / "playbook" / "playbook.yaml"
 
@@ -78,6 +78,8 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:
     app.state.login_limiter = RateLimiter(LOGIN_ATTEMPTS, LOGIN_WINDOW_S)
     app.state.guest_message_limiter = RateLimiter(GUEST_MESSAGES, GUEST_MESSAGE_WINDOW_S)
     app.state.llm = FakeLLM()
+    app.state.web_lookup = FakeWebLookup()
+    app.state.notifier = RecordingNotifier()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     app.dependency_overrides.clear()

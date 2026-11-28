@@ -16,6 +16,7 @@ from app.adapters.db.models import (
     Unit,
 )
 from app.agent.texts import language_or_default
+from app.agent.unit_facts import compact_unit_facts
 from app.domain.enums import MessageRole
 
 
@@ -27,6 +28,7 @@ class ReservationContext:
     guest_first_name: str
     language: str
     scope_ids: frozenset[str]  # unit, building, property and city ids of the unit
+    unit_facts: str = ""
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,14 @@ async def reservation_context(db: AsyncSession, reservation_id: str) -> Reservat
         node = (unit.raw or {}).get(layer) or {}
         if node.get("resourceId"):
             scope.add(node["resourceId"])
+    unit_facts = compact_unit_facts(
+        unit_name=unit.name,
+        address=unit.address,
+        city=unit.city,
+        check_in=reservation.check_in,
+        check_out=reservation.check_out,
+        unit_raw=unit.raw,
+    )
     return ReservationContext(
         reservation_id=reservation.id,
         unit_id=unit.id,
@@ -59,6 +69,7 @@ async def reservation_context(db: AsyncSession, reservation_id: str) -> Reservat
         guest_first_name=guest.name.split()[0] if guest.name.strip() else "",
         language=language_or_default(guest.language),
         scope_ids=frozenset(scope),
+        unit_facts=unit_facts,
     )
 
 

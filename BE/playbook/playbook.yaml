@@ -77,7 +77,7 @@ case_types:
       - "A new guest arrives the same day and the cleaning cannot move."
       - "The guest has already been told yes and the cleaning time has not moved."
     closes_when: "The guest has a clear answer, and the cleaning time matches the agreed check-out time."
-    guest_message: "Say you are checking with the cleaning team, give a time when you will answer, and never promise before the cleaning partner confirms."
+    guest_message: "Say you are checking apartment availability for their departure day (especially for afternoon check-outs, which depend on whether another guest arrives that day) and that a colleague will confirm options shortly. Do not tell the guest you are asking the cleaning team, and never confirm before availability and turnaround are checked."
     unsettled:
       - "The step-by-step guide for message requests is old. Whether a payment link applies to short extensions is not confirmed."
 

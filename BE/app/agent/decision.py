@@ -12,9 +12,19 @@ Category = Literal[
     "emergency",
 ]
 
+PriorityLevel = Literal["none", "low", "medium", "high", "urgent"]
+
+
+class HandoffCard(BaseModel):
+    """One-line context so the specialist taking over never re-asks the guest (plan 4.3)."""
+
+    problem: str
+    tried: str
+    recommendation: str
+
 
 class AgentDecision(BaseModel):
-    """One guest turn as the model answers it. Every field is required; use "" for none."""
+    """One guest turn as the model answers it. Defaults keep existing unit tests concise."""
 
     reply: str  # what the guest reads, in the guest's language
     category: Category
@@ -23,3 +33,12 @@ class AgentDecision(BaseModel):
     what: str  # the case in one sentence: what is happening
     why: str  # why it matters or what it needs next
     answered: bool  # true only when the reply fully answers the guest from the provided knowledge
+    confidence: float = 0.9  # 0.0 to 1.0 confidence in category and case_type_id
+    guest_frustration: float = 0.0  # 0.0 (calm) to 1.0 (very frustrated)
+    needs_human: bool = False  # true when playbook escalate_when matches or a person must take over
+    handoff_reason: str = ""  # one-line reason when handing to a person, else ""
+    tried: str = ""  # one line: what the agent checked or told the guest so far
+    recommendation: str = ""  # one line: concrete next step for the colleague taking over
+    priority_override: PriorityLevel = "none"  # "none" unless escalate_when or facts justify it
+    priority_override_reason: str = ""  # required when priority_override is non-empty
+    web_search: str = ""  # query when allow_web_search is true and web facts are needed, else ""

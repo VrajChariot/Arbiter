@@ -239,7 +239,11 @@ class Conversation(Base):
     owner: Mapped[ConversationOwner] = mapped_column(
         _enum(ConversationOwner), server_default=ConversationOwner.agent.value
     )
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
     language: Mapped[str] = mapped_column(sa.Text, server_default="en")
+    handoff_card: Mapped[dict | None] = mapped_column(JSONB)
+    agent_confidence: Mapped[float | None] = mapped_column(sa.Float)
+    guest_frustration: Mapped[float | None] = mapped_column(sa.Float)
     attention_reason: Mapped[str | None] = mapped_column(sa.Text)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
@@ -247,6 +251,25 @@ class Conversation(Base):
     updated_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
+
+
+class Notification(Base):
+    """In-app staff notification row (plan 4.3)."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id"), index=True)
+    ticket_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tickets.id"))
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("conversations.id"))
+    kind: Mapped[str] = mapped_column(sa.Text)
+    title: Mapped[str] = mapped_column(sa.Text)
+    body: Mapped[str] = mapped_column(sa.Text)
+    link: Mapped[str | None] = mapped_column(sa.Text)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    read_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
 class Message(Base):
