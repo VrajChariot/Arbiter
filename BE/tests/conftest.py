@@ -1,0 +1,67 @@
+import os
+from collections.abc import AsyncIterator
+
+import pytest_asyncio
+import sqlalchemy as sa
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+# Never touch the dev database: point the app at the test DB before app modules import settings.
+_TEST_URL = (
+    os.environ.get("TEST_DATABASE_URL")
+    or "postgresql+psycopg://arbiter:arbiter@localhost:5432/arbiter_test"
+)
+os.environ["DATABASE_URL"] = _TEST_URL
+os.environ.setdefault("SESSION_SECRET", "x" * 64)
+
+from pathlib import Path  # noqa: E402
+
+from app.adapters.db.models import Base  # noqa: E402
+from app.adapters.playbook.yaml_provider import YamlPlaybookProvider  # noqa: E402
+from app.db import get_db  # noqa: E402
+from app.main import app  # noqa: E402
+
+PLAYBOOK_PATH = Path(__file__).resolve().parents[1] / "playbook" / "playbook.yaml"
+
+
+@pytest_asyncio.fixture(scope="session")
+async def engine():
+    eng = create_async_engine(_TEST_URL, connect_args={"prepare_threshold": None})
+    async with eng.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    yield eng
+    await eng.dispose()
+
+
+@pytest_asyncio.fixture
+async def session_factory(engine) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    async with engine.begin() as conn:
+        await conn.execute(sa.text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest_asyncio.fixture
+async def db(session_factory) -> AsyncIterator[AsyncSession]:
+    async with session_factory() as session:
+        yield session
+
+
+@pytest_asyncio.fixture
+async def client(session_factory) -> AsyncIterator[AsyncClient]:
+    async def _get_db() -> AsyncIterator[AsyncSession]:
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    app.dependency_overrides[get_db] = _get_db
+    # httpx's ASGITransport does not run the lifespan, so provide what it would.
+    app.state.playbook = YamlPlaybookProvider(PLAYBOOK_PATH)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    app.dependency_overrides.clear()

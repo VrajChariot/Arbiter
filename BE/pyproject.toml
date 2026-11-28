@@ -3,14 +3,41 @@ name = "be"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "aiosmtplib>=4",
+    "alembic>=1.16",
     "fastapi>=0.165.0",
+    "google-genai>=3.6.1",
+    "httpx>=0.28",
+    "itsdangerous>=2.2",
+    "psycopg[binary]>=3.2",
+    "pwdlib[argon2]>=0.2",
+    "pydantic-settings>=2.10",
+    "pyyaml>=6",
+    "sqlalchemy[asyncio]>=2.0.40",
+    "tavily-python>=0.8.5",
     "uvicorn[standard]>=0.54.0",
 ]
 
 [dependency-groups]
 dev = [
     "pyrefly>=1.5.0",
+    "pytest>=8",
+    "pytest-asyncio>=1",
+    "ruff>=0.12",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.pyrefly]
-project-includes = ["app"]
+project-includes = ["app", "tests", "evals"]
+[tool.ruff]
+line-length = 100
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
