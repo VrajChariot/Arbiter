@@ -15,14 +15,16 @@ from app.domain.enums import (
     TicketEventKind,
     TicketStatus,
 )
-from app.domain.events import Analysis, EventKind, NormalizedEvent
+from app.domain.events import Analysis, EventKind, NormalizedEvent, PriorityOverride
 from app.domain.reconcile import (
     CreateCase,
     LinkCase,
     ProposeClose,
+    SetFacts,
     UpdateTask,
     reconcile,
 )
+from app.domain.sla import due_at
 from app.domain.tasks import TaskSpec, closure_blockers
 
 RSV, UNIT = "rsv-3eeb36b503f1", "unt-a80ad179fd0b"  # Anna Zielińska, Lindenhof Loft 31 (S01)
@@ -241,6 +243,8 @@ async def test_propose_close_with_open_work_never_resolves_silently(db, store, p
         )
     ).scalar_one()
     assert event.data["blockers"]
+    guest_task = next(t for t in case.tasks if t.kind is TaskKind.guest_contact)
+    assert guest_task.is_open
 
 
 async def test_creating_an_invalid_resolved_case_is_refused(store, now):
@@ -287,6 +291,95 @@ async def test_problem_reported_again_reopens_the_fix_task(db, store, playbook, 
     assert TicketEventKind.reopened in await kinds(db, case.id)
 
 
+async def test_reopen_after_the_guest_was_told_clears_both_closure_facts(db, store, playbook, now):
+    created = await run(
+        store, playbook, guest(now, "no heat"),
+        Analysis(category="new_issue", case_type_id="no_heating_hot_water"), now,
+    )  # fmt: skip
+    case = await store.get_case(created.created[0])
+    fix = next(t for t in case.tasks if t.kind is TaskKind.fix)
+    await store.apply(
+        [
+            UpdateTask(ticket_id=case.id, task_id=fix.id, status=TaskStatus.done, cause="done"),
+            SetFacts(ticket_id=case.id, fix_confirmed=True, guest_informed=True, cause="told"),
+        ],
+        now,
+    )
+    later = now + timedelta(days=1)
+    again = Analysis(
+        category="new_issue", case_type_id="no_heating_hot_water", problem_persists=True
+    )
+    await run(store, playbook, guest(later, "still no heat"), again, later)
+    case = await store.get_case(case.id)
+    assert case.fix_confirmed_at is None
+    assert case.guest_informed_at is None
+    event = (
+        await db.execute(
+            select(TicketEventRow).where(
+                TicketEventRow.ticket_id == case.id,
+                TicketEventRow.kind == TicketEventKind.reopened,
+            )
+        )
+    ).scalar_one()
+    assert event.data["cleared"] == ["fix_confirmed", "guest_informed"]
+
+
+async def test_problem_back_after_a_proposed_close_reopens_the_case(db, store, playbook, now):
+    created = await run(
+        store, playbook, guest(now, "no heat"),
+        Analysis(category="new_issue", case_type_id="no_heating_hot_water"), now,
+    )  # fmt: skip
+    ticket_id = created.created[0]
+    await store.apply(
+        [
+            SetFacts(ticket_id=ticket_id, fix_confirmed=True, guest_informed=True, cause="told"),
+            ProposeClose(ticket_id=ticket_id, outcome="propose", note="told the guest"),
+        ],
+        now,
+    )
+    assert (await store.get_case(ticket_id)).status is TicketStatus.close_proposed
+    later = now + timedelta(days=1)
+    again = Analysis(
+        category="new_issue", case_type_id="no_heating_hot_water",
+        problem_persists=True, summary="still cold",
+    )  # fmt: skip
+    result = await run(store, playbook, guest(later, "still cold"), again, later)
+    case = await store.get_case(ticket_id)
+    assert case.status is TicketStatus.open
+    assert case.fix_confirmed_at is None and case.guest_informed_at is None
+    assert [f.code for f in result.flags] == ["job_done_but_problem_persists"]
+    assert TicketEventKind.reopened in await kinds(db, ticket_id)
+
+
+async def test_override_recomputes_open_blocking_task_due_dates(db, store, playbook, now):
+    created = await run(
+        store, playbook, guest(now, "no heat"),
+        Analysis(category="new_issue", case_type_id="no_heating_hot_water"), now,
+    )  # fmt: skip
+    ticket_id = created.created[0]
+    override = PriorityOverride(priority=Priority.urgent, reason="Child at home")
+    again = Analysis(
+        category="new_issue", case_type_id="no_heating_hot_water", priority_override=override
+    )
+    await run(store, playbook, guest(now, "still no heat"), again, now)
+    ticket = await db.get(Ticket, ticket_id)
+    rows = (
+        (
+            await db.execute(
+                select(TaskRow).where(
+                    TaskRow.ticket_id == ticket_id, TaskRow.blocks_closure.is_(True)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert rows
+    for row in rows:
+        assert row.priority is Priority.urgent
+        assert row.due_at == due_at(Priority.urgent, ticket.created_at, playbook.response_minutes)
+
+
 async def test_building_emergency_links_the_flat_case_as_a_child(db, store, playbook, now):
     flat = await run(
         store,
@@ -312,7 +405,7 @@ async def test_link_to_new_without_a_create_is_an_error(store, now):
         await store.apply([LinkCase(parent="new", child_ticket_id=uuid.uuid4())], now)
 
 
-async def test_flags_without_a_case_are_returned_not_stored(db, store, playbook, now):
+async def test_a_note_with_no_open_case_becomes_a_case_for_a_person(db, store, playbook, now):
     technician = NormalizedEvent(
         at=now, kind=EventKind.technician_note, source="Unknown GmbH", text="hi",
         reservation_id=RSV, unit_id=UNIT,
@@ -320,8 +413,28 @@ async def test_flags_without_a_case_are_returned_not_stored(db, store, playbook,
     result = await run(
         store, playbook, technician, Analysis(category="status_update", summary="hi"), now
     )
-    assert [f.code for f in result.flags] == ["unmatched_event"]
-    assert await count(db, TicketEventRow) == 0
+    assert result.flags == [] and len(result.created) == 1
+    assert await kinds(db, result.created[0]) == [TicketEventKind.created]
+
+
+async def test_a_question_with_no_case_type_opens_no_ticket(db, store, playbook, now):
+    a = Analysis(category="question", case_type_id=None, summary="Blankets")
+    result = await run(store, playbook, guest(now, "where are the extra blankets?"), a, now)
+    assert result.created == [] and await count(db, Ticket) == 0
+
+
+async def test_a_typed_question_the_agent_may_not_close_opens_a_case(db, store, playbook, now):
+    a = Analysis(category="question", case_type_id="item_request", summary="Extra blankets")
+    result = await run(store, playbook, guest(now, "can we get extra blankets?"), a, now)
+    case = await store.get_case(result.created[0])
+    assert case is not None and case.case_type == "item_request" and case.is_open
+
+
+async def test_a_status_update_with_no_open_case_is_kept_for_a_person(db, store, playbook, now):
+    a = Analysis(category="status_update", case_type_id="no_heating_hot_water", summary="News?")
+    result = await run(store, playbook, guest(now, "any news?"), a, now)
+    case = await store.get_case(result.created[0])
+    assert case is not None and case.case_type is None and case.is_open
 
 
 async def test_every_change_has_a_cause_in_the_audit_trail(db, store, playbook, now):
@@ -334,3 +447,135 @@ async def test_every_change_has_a_cause_in_the_audit_trail(db, store, playbook, 
     )
     causes = (await db.execute(select(TicketEventRow.cause))).scalars().all()
     assert causes and all(c.strip() for c in causes)
+
+
+async def test_a_case_across_units_keeps_every_unit(db, store, playbook, now):
+    other = "unt-04d1cfc2733a"  # Lindenhof Studio 11
+    a = Analysis(
+        category="new_issue", case_type_id="no_heating_hot_water", affected_unit_ids=[UNIT, other]
+    )
+    result = await run(store, playbook, guest(now, "no heat in both flats"), a, now)
+    case = await store.get_case(result.created[0])
+    assert case is not None
+    assert case.unit_ids == sorted([UNIT, other])
+
+
+async def test_owner_line_names_the_guest_owner_not_the_guest(db, store, playbook, now):
+    from app.adapters.db.models import User
+    from app.adapters.db.ticket_views import get_ticket
+    from app.domain.auth import Role
+    from app.domain.tasks import NOT_DECIDED
+
+    result = await run(
+        store,
+        playbook,
+        guest(now, "no heat"),
+        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        now,
+    )
+    ticket_id = result.created[0]
+    detail = await get_ticket(db, ticket_id, playbook)
+    assert detail is not None and detail.owner_line.endswith(f"Guest: {NOT_DECIDED}")
+
+    owner = User(
+        email="marco@arbiter.test",
+        name="Marco",
+        role=Role.specialist,
+        team="guest_comms",
+        password_hash="x",
+    )
+    db.add(owner)
+    await db.flush()
+    ticket = await db.get(Ticket, ticket_id)
+    ticket.guest_owner_user_id = owner.id
+    await db.commit()
+    detail = await get_ticket(db, ticket_id, playbook)
+    assert detail is not None and detail.owner_line.endswith(f"Guest: {owner.name}")
+    assert "Anna" not in detail.owner_line
+
+
+async def test_set_priority_recomputes_open_blocking_tasks(db, store, playbook, now):
+    from app.domain.reconcile import SetPriority
+    from app.domain.sla import due_at as sla_due_at
+
+    result = await run(
+        store,
+        playbook,
+        guest(now, "no heat"),
+        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        now,
+    )
+    ticket_id = result.created[0]
+    await store.apply(
+        [
+            SetPriority(
+                ticket_id=ticket_id,
+                priority=Priority.urgent,
+                reason="ill child",
+                response_minutes=playbook.response_minutes,
+            )
+        ],
+        now,
+    )
+    case = await store.get_case(ticket_id)
+    assert case is not None and case.priority is Priority.urgent
+    open_blocking = [t for t in case.tasks if t.blocks_closure and t.is_open]
+    assert open_blocking
+    expected = sla_due_at(Priority.urgent, case.created_at, playbook.response_minutes)
+    for task in open_blocking:
+        assert task.priority is Priority.urgent
+        assert task.due_at == expected
+
+
+async def test_the_board_shows_all_open_cases_and_fifty_closed(db, store, playbook, now):
+    from app.domain.enums import CreatedBy
+
+    await run(
+        store,
+        playbook,
+        guest(now, "no heat"),
+        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        now,
+    )
+    for i in range(52):
+        db.add(
+            Ticket(
+                number=100 + i,
+                title=f"old {i}",
+                scope=Scope.unit,
+                status=TicketStatus.resolved_by_agent,
+                priority=Priority.low,
+                team="maintenance",
+                created_by=CreatedBy.system,
+                created_at=now - timedelta(days=30),
+                updated_at=now - timedelta(hours=i + 1),
+                closed_at=now - timedelta(hours=i + 1),
+            )
+        )
+    await db.commit()
+    board = await store.list_cases()
+    closed = [c for c in board if not c.is_open]
+    assert len(closed) == 50
+    assert len([c for c in board if c.is_open]) == 1
+    assert "old 51" not in {c.title for c in board}
+
+
+async def test_events_come_back_in_write_order(db, store, playbook, now):
+    from app.adapters.db.ticket_views import get_ticket
+    from app.domain.reconcile import UpdateCase
+
+    result = await run(
+        store,
+        playbook,
+        guest(now, "no heat"),
+        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        now,
+    )
+    ticket_id = result.created[0]
+    causes = [f"note {i}" for i in range(6)]
+    for cause in causes:
+        await store.apply([UpdateCase(ticket_id=ticket_id, note=cause, cause=cause)], now)
+    detail = await get_ticket(db, ticket_id, playbook)
+    assert detail is not None
+    updated = [e.cause for e in detail.events if e.kind is TicketEventKind.updated]
+    assert updated == causes

@@ -51,9 +51,15 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toggle } = useTheme()
-  const { connected } = useLiveEvents('staff', (event) => {
-    if (event.type === 'ticket') void queryClient.invalidateQueries({ queryKey: ticketKeys.all })
-  })
+  const refreshTickets = () => void queryClient.invalidateQueries({ queryKey: ticketKeys.all })
+  const { connected } = useLiveEvents(
+    'staff',
+    (event) => {
+      if (event.type === 'ticket') refreshTickets()
+    },
+    undefined,
+    refreshTickets,
+  )
   const [leaving, setLeaving] = useState(false)
 
   const signOut = async () => {
@@ -79,12 +85,12 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
       <div className="t-sans-12 bg-secondary px-4 py-2.5 text-center text-secondary-foreground lg:text-[14px]">
         {t('en', 'demoBanner')}
       </div>
-      <header className="container-page flex h-16 items-center gap-6 lg:h-20">
+      <header className="container-page flex flex-wrap items-center gap-x-6 gap-y-3 py-3 sm:h-16 sm:py-0 lg:h-20">
         <div className="flex items-center gap-3">
           <Logo />
-          <span className="t-display-24">Arbiter</span>
+          <span className="t-display-24 hidden sm:inline">Arbiter</span>
         </div>
-        <nav aria-label="Main" className="rounded-lg bg-muted p-1">
+        <nav aria-label="Main" className="order-last w-full rounded-lg bg-muted p-1 sm:order-none sm:w-auto">
           <ul className="flex gap-1">
             {tabs.map((tab) => (
               <li key={tab.to}>

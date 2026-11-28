@@ -12,11 +12,15 @@ LINK_INVALID = "This link is invalid or has expired"
 
 
 @router.post("/api/auth/guest/exchange", operation_id="guestExchange")
-async def guest_exchange(body: GuestExchangeRequest, response: Response, db: DbDep) -> GuestMe:
+async def guest_exchange(
+    body: GuestExchangeRequest, request: Request, response: Response, db: DbDep
+) -> GuestMe:
     try:
         raw, expires_at, reservation_id = await guest_links.exchange_guest_link(db, body.token)
     except guest_links.LinkInvalid:
         raise HTTPException(status_code=401, detail=LINK_INVALID) from None
+    # Opening a link on this browser replaces the session it held before.
+    await sessions.revoke(db, request.cookies.get(GUEST_COOKIE))
     set_session_cookie(response, GUEST_COOKIE, raw, expires_at)
     return await guest_links.guest_me(db, reservation_id)
 
@@ -40,4 +44,6 @@ async def issue_guest_link(reservation_id: str, staff: CurrentStaff, db: DbDep) 
         url = await guest_links.issue_guest_link(db, reservation_id, staff.id)
     except guest_links.ReservationNotFound:
         raise HTTPException(status_code=404, detail="Reservation not found") from None
+    except guest_links.ReservationCancelled:
+        raise HTTPException(status_code=409, detail="Reservation is cancelled") from None
     return GuestLinkResult(url=url)

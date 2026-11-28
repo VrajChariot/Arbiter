@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 from app.adapters.db import chat_repo
 from app.adapters.db.models import Message
 from app.auth.deps import CurrentGuest, DbDep
+from app.auth.ratelimit import RateLimited
 from app.domain.chat import (
     ChatMessage,
     GuestConversation,
@@ -18,7 +19,10 @@ router = APIRouter(prefix="/api/guest", tags=["guest"])
 
 
 def _chat_message(message: Message) -> ChatMessage:
-    return ChatMessage(id=str(message.id), role=message.role, text=message.text, at=message.at)
+    kind = "emergency" if (message.llm_meta or {}).get("kind") == "emergency" else "text"
+    return ChatMessage(
+        id=str(message.id), role=message.role, text=message.text, at=message.at, kind=kind
+    )
 
 
 @router.get("/conversation", operation_id="guestConversation")
@@ -46,6 +50,14 @@ async def send_guest_message(
     if not text:
         raise HTTPException(status_code=422, detail="Message is empty")
     app = request.app
+    try:
+        app.state.guest_message_limiter.hit(guest.reservation_id)
+    except RateLimited as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="You are sending messages too quickly, please wait a moment",
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from None
     result = await handle_guest_message(
         db,
         llm=app.state.llm,

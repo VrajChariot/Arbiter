@@ -42,6 +42,7 @@ async def test_board_lists_case_with_what_why_and_usage(client, db, marco, playb
                 "summary": "No hot water",
                 "what": "Hot water is off.",
                 "why": "Guest cannot shower.",
+                "answered": True,
             }
         ]
     )
@@ -50,9 +51,7 @@ async def test_board_lists_case_with_what_why_and_usage(client, db, marco, playb
     )
     await db.commit()
 
-    login = await client.post(
-        "/api/auth/login", json={"email": marco.email, "password": PASSWORD}
-    )
+    login = await client.post("/api/auth/login", json={"email": marco.email, "password": PASSWORD})
     assert login.status_code == 200
 
     board = await client.get("/api/tickets")
@@ -84,3 +83,20 @@ async def test_unknown_ticket_is_404(client, marco):
     await client.post("/api/auth/login", json={"email": marco.email, "password": PASSWORD})
     r = await client.get("/api/tickets/00000000-0000-0000-0000-000000000000")
     assert r.status_code == 404
+
+
+async def test_field_role_is_refused_the_board_and_detail(client, db, marco):
+    field = User(
+        email="tech@arbiter.test",
+        name="Tech",
+        role=Role.field,
+        team="maintenance",
+        password_hash=hash_password(PASSWORD),
+    )
+    db.add(field)
+    await db.commit()
+    login = await client.post("/api/auth/login", json={"email": field.email, "password": PASSWORD})
+    assert login.status_code == 200
+    assert (await client.get("/api/tickets")).status_code == 403
+    detail = "/api/tickets/00000000-0000-0000-0000-000000000000"
+    assert (await client.get(detail)).status_code == 403

@@ -5,12 +5,12 @@ from typing import Annotated
 
 import pytest
 from fastapi import Depends
-from sqlalchemy import update
+from sqlalchemy import select, update
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.adapters.arbio_import import import_arbio, load_arbio
-from app.adapters.db.models import AuthSession, GuestAccessLink, User
+from app.adapters.db.models import AuthSession, GuestAccessLink, Reservation, User
 from app.auth.deps import require_roles
 from app.auth.field_links import (
     FieldLinkExpired,
@@ -22,7 +22,12 @@ from app.auth.passwords import hash_password
 from app.auth.tokens import hash_token
 from app.domain.auth import Role, StaffMe
 from app.main import app
-from app.use_cases.guest_links import issue_guest_link, link_expiry
+from app.use_cases.guest_links import (
+    ReservationCancelled,
+    issue_guest_link,
+    link_expiry,
+    revoke_guest_link,
+)
 
 PASSWORD = "correct horse battery"
 
@@ -178,9 +183,10 @@ def test_field_link_roundtrip_tamper_and_expiry(monkeypatch):
 def test_ws_rejected_without_cookie():
     with TestClient(app) as tc:
         for path in ("/api/ws/staff", "/api/ws/guest"):
-            with pytest.raises(WebSocketDisconnect) as exc:
-                with tc.websocket_connect(path):
-                    pass
+            # Sockets are accepted and then closed with the app code (app/api/ws.py); the close
+            # surfaces on the first receive.
+            with tc.websocket_connect(path) as ws, pytest.raises(WebSocketDisconnect) as exc:
+                ws.receive_text()
             assert exc.value.code == 4401
 
 
@@ -190,3 +196,71 @@ async def test_playbook_endpoint_requires_staff(client, staff):
     r = await client.get("/api/playbook")
     assert r.status_code == 200
     assert {c["id"] for c in r.json()["case_types"]} >= {"lockout_access", "house_info"}
+
+
+async def test_second_login_revokes_previous_staff_session(client, staff):
+    await login(client)
+    previous = client.cookies["arbiter_staff"]
+    assert (await login(client)).status_code == 200
+    client.cookies.set("arbiter_staff", previous)
+    assert (await client.get("/api/auth/me")).status_code == 401
+
+
+async def test_second_guest_exchange_revokes_previous_guest_session(client, directory, db):
+    url = await issue_guest_link(db, "rsv-3eeb36b503f1", None)
+    await db.commit()
+    token = url.rsplit("/g/", 1)[1]
+    assert (await client.post("/api/auth/guest/exchange", json={"token": token})).status_code == 200
+    previous = client.cookies["arbiter_guest"]
+    assert (await client.post("/api/auth/guest/exchange", json={"token": token})).status_code == 200
+    client.cookies.set("arbiter_guest", previous)
+    assert (await client.get("/api/auth/guest/me")).status_code == 401
+
+
+async def test_revoking_guest_link_ends_only_sessions_from_that_link(client, directory, db):
+    first = await issue_guest_link(db, "rsv-3eeb36b503f1", None)
+    second = await issue_guest_link(db, "rsv-3eeb36b503f1", None)
+    await db.commit()
+    link_id = (
+        await db.execute(
+            select(GuestAccessLink.id).where(
+                GuestAccessLink.token_hash == hash_token(first.rsplit("/g/", 1)[1])
+            )
+        )
+    ).scalar_one()
+    await client.post("/api/auth/guest/exchange", json={"token": first.rsplit("/g/", 1)[1]})
+    from_first = client.cookies["arbiter_guest"]
+    client.cookies.delete("arbiter_guest")  # a second browser, not a re-exchange here
+    await client.post("/api/auth/guest/exchange", json={"token": second.rsplit("/g/", 1)[1]})
+    from_second = client.cookies["arbiter_guest"]
+
+    await revoke_guest_link(db, link_id)
+    await db.commit()
+
+    client.cookies.set("arbiter_guest", from_first)
+    assert (await client.get("/api/auth/guest/me")).status_code == 401
+    client.cookies.set("arbiter_guest", from_second)
+    assert (await client.get("/api/auth/guest/me")).status_code == 200
+
+
+async def test_cancelled_reservation_gets_no_link(client, staff, directory, db):
+    await db.execute(
+        update(Reservation).where(Reservation.id == "rsv-3eeb36b503f1").values(status="cancelled")
+    )
+    await db.commit()
+    with pytest.raises(ReservationCancelled):
+        await issue_guest_link(db, "rsv-3eeb36b503f1", None)
+    await login(client)
+    r = await client.post("/api/reservations/rsv-3eeb36b503f1/guest-link")
+    assert r.status_code == 409 and "url" not in r.json()
+
+
+async def test_link_issued_before_cancellation_is_refused(client, staff, directory, db):
+    url = await issue_guest_link(db, "rsv-3eeb36b503f1", None)
+    await db.commit()
+    await db.execute(
+        update(Reservation).where(Reservation.id == "rsv-3eeb36b503f1").values(status="cancelled")
+    )
+    await db.commit()
+    r = await client.post("/api/auth/guest/exchange", json={"token": url.rsplit("/g/", 1)[1]})
+    assert r.status_code == 401

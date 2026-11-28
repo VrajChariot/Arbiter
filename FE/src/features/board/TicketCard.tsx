@@ -3,7 +3,7 @@ import { Chip } from '@/components/ui/chip'
 import type { TicketSummary } from '@/client/types.gen'
 import { t, type Lang } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { relativeTime } from './format'
+import { exactTime, relativeTime } from './format'
 import { priorityKey, priorityTone, statusKey, statusTone } from './labels'
 
 export function TicketCard({ ticket, lang, active }: { ticket: TicketSummary; lang: Lang; active: boolean }) {
@@ -11,6 +11,7 @@ export function TicketCard({ ticket, lang, active }: { ticket: TicketSummary; la
   return (
     <Link
       to={`?ticket=${encodeURIComponent(ticket.id)}`}
+      data-ticket-card={ticket.id}
       preventScrollReset
       aria-current={active ? 'true' : undefined}
       className={cn(
@@ -20,20 +21,20 @@ export function TicketCard({ ticket, lang, active }: { ticket: TicketSummary; la
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="t-mono-12uc text-muted-foreground">ARB-{ticket.number}</span>
+        <span className="t-mono-12uc text-foreground/70">ARB-{ticket.number}</span>
         <div className="flex flex-wrap gap-1.5">
           <Chip tone={priorityTone[ticket.priority]}>{t(lang, priorityKey(ticket.priority))}</Chip>
           <Chip tone={statusTone[ticket.status]}>{t(lang, statusKey(ticket.status))}</Chip>
         </div>
       </div>
       <p className="t-sans-14 line-clamp-2 font-medium text-foreground">{ticket.title}</p>
-      {units && <p className="t-sans-12 truncate text-muted-foreground">{units}</p>}
+      {units && <p className="t-sans-12 truncate text-foreground/70">{units}</p>}
       <p className="t-sans-12 truncate text-foreground">{ticket.owner_line}</p>
-      <div className="t-sans-12 flex items-center justify-between gap-2 text-muted-foreground">
+      <div className="t-sans-12 flex items-center justify-between gap-2 text-foreground/70">
         <span>
           {t(lang, 'board.tasks', { done: String(ticket.task_counts.done), open: String(ticket.task_counts.open) })}
         </span>
-        <span>{relativeTime(ticket.updated_at, lang)}</span>
+        <span title={exactTime(ticket.updated_at, lang)}>{relativeTime(ticket.updated_at, lang)}</span>
       </div>
     </Link>
   )

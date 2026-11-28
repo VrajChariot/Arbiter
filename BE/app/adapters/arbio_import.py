@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -141,6 +142,10 @@ async def import_arbio(db: AsyncSession, ds: ArbioDataset) -> dict[str, Any]:
     await _upsert(db, Reservation, reservations)
     knowledge = [map_knowledge(k) for k in ds.knowledge if is_ai_knowledge(k)]
     await _upsert(db, KnowledgeItem, knowledge)
+    # Entries that stopped qualifying (unpublished, not AI-eligible, or gone) must leave the prompt.
+    await db.execute(
+        delete(KnowledgeItem).where(KnowledgeItem.id.not_in([k["id"] for k in knowledge]))
+    )
     return {
         "units": len(units),
         "guests": len(guests),

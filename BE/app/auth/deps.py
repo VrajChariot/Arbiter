@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, WebSocket
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db.models import SessionKind, User
@@ -44,6 +44,9 @@ def require_roles(*roles: Role) -> Callable[..., StaffMe]:
     return dependency
 
 
+StaffRead = Annotated[StaffMe, Depends(require_roles(Role.specialist, Role.manager))]
+
+
 async def current_guest(request: Request, db: DbDep) -> GuestPrincipal:
     session = await sessions.resolve(db, request.cookies.get(GUEST_COOKIE), SessionKind.guest)
     if session is None or session.reservation_id is None:
@@ -54,20 +57,15 @@ async def current_guest(request: Request, db: DbDep) -> GuestPrincipal:
 CurrentGuest = Annotated[GuestPrincipal, Depends(current_guest)]
 
 
-async def ws_staff(websocket: WebSocket) -> StaffMe | None:
-    """Resolves the staff principal for a WebSocket. Closes with 4401 *before* accept on failure."""
+async def staff_from_ws_cookie(raw: str | None) -> StaffMe | None:
+    """Own session per call: the socket re-checks this on every ping cycle."""
     async with SessionLocal() as db:
-        me = await _staff_from_cookie(db, websocket.cookies.get(STAFF_COOKIE))
-    if me is None:
-        await websocket.close(code=4401)
-    return me
+        return await _staff_from_cookie(db, raw)
 
 
-async def ws_guest(websocket: WebSocket) -> GuestPrincipal | None:
+async def guest_from_ws_cookie(raw: str | None) -> GuestPrincipal | None:
     async with SessionLocal() as db:
-        session = await sessions.resolve(db, websocket.cookies.get(GUEST_COOKIE), SessionKind.guest)
-        reservation_id = session.reservation_id if session else None
-    if reservation_id is None:
-        await websocket.close(code=4401)
+        session = await sessions.resolve(db, raw, SessionKind.guest)
+    if session is None or session.reservation_id is None:
         return None
-    return GuestPrincipal(reservation_id=reservation_id)
+    return GuestPrincipal(reservation_id=session.reservation_id)

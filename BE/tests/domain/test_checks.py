@@ -134,3 +134,20 @@ def test_task_with_a_team_the_playbook_does_not_name(playbook):
     fix.team = "finops"
     issues = find_issues(case, playbook, CheckContext(), NOW)
     assert [i.task_id for i in issues if i.code is IssueCode.request_with_wrong_team] == [fix.id]
+
+
+@pytest.mark.parametrize(
+    ("status", "repeat", "flagged"),
+    [
+        (TicketStatus.open, True, True),
+        (TicketStatus.open, False, False),
+        (TicketStatus.resolved, True, False),
+    ],
+)
+def test_a_repeat_of_a_closed_problem_on_the_unit_is_flagged_only_while_open(
+    playbook, status, repeat, flagged
+):
+    case = make_case(playbook)
+    case.status = status
+    ctx = CheckContext(repeat_of_closed_case=repeat)
+    assert (IssueCode.repeat_issue_on_unit in codes(case, playbook, ctx)) is flagged

@@ -22,3 +22,4 @@ class AgentDecision(BaseModel):
     summary: str  # one line for the case: the guest's problem in plain words
     what: str  # the case in one sentence: what is happening
     why: str  # why it matters or what it needs next
+    answered: bool  # true only when the reply fully answers the guest from the provided knowledge

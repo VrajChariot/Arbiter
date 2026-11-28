@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { errorMessage } from '@/lib/api'
+import { ApiError, errorMessage, isUnauthorized } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import { roleHome, safeNext } from './roles'
 import { useMe } from './useMe'
@@ -22,7 +22,7 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { data: me } = useMe()
+  const { data: me, error: meError } = useMe()
   const emailRef = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -39,12 +39,15 @@ export function LoginPage() {
       }
     },
     onError: (e) => {
-      setError(errorMessage(e, t('en', 'error.generic')))
+      // On the login form a 401 means wrong credentials, and the server's text says so.
+      setError(e instanceof ApiError && e.status === 401 ? e.message : errorMessage(e, t('en', 'error.generic')))
       emailRef.current?.focus()
     },
   })
 
-  if (me && !login.isPending) return <Navigate to={safeNext(params.get('next')) ?? roleHome(me.role)} replace />
+  // A 401 means the cached `me` is stale (session expired): do not bounce back into a page that sends us here.
+  const signedIn = me && !isUnauthorized(meError)
+  if (signedIn && !login.isPending) return <Navigate to={safeNext(params.get('next')) ?? roleHome(me.role)} replace />
 
   const submit = (e: FormEvent) => {
     e.preventDefault()

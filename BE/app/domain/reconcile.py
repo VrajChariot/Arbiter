@@ -73,7 +73,7 @@ class UpdateTask(BaseModel):
 class Reopen(BaseModel):
     op: Literal["reopen"] = "reopen"
     ticket_id: uuid.UUID
-    task_id: uuid.UUID
+    task_id: uuid.UUID | None  # None: the case itself reopens (close was proposed, problem is back)
     reason: str
 
 
@@ -97,6 +97,8 @@ class SetPriority(BaseModel):
     op: Literal["set_priority"] = "set_priority"
     ticket_id: uuid.UUID
     priority: Priority
+    # The playbook's response times: open blocking tasks get the due time of the new priority.
+    response_minutes: dict[Priority, int | None]
     reason: str
 
 
@@ -108,7 +110,7 @@ class LinkCase(BaseModel):
 
 class Flag(BaseModel):
     op: Literal["flag"] = "flag"
-    ticket_id: uuid.UUID | None
+    ticket_id: uuid.UUID
     code: str
     message: str
 
@@ -178,7 +180,7 @@ def _create(
     priority, reason = _priority(case_type, analysis)
     summary = analysis.summary or event.text
     if case_type is None:
-        title = summary[:80] or "Guest problem"
+        title = (analysis.summary or "").strip()[:80] or "New guest message"
         specs = [
             TaskSpec(
                 team="guest_comms",
@@ -247,10 +249,17 @@ def _done_fix_task(case: Case) -> Task | None:
 
 
 def _reopen(case: Case, event: NormalizedEvent, analysis: Analysis) -> list[Command]:
-    """Rule 9: the problem is reported again after the fix task was done."""
+    """Rule 9: the problem is reported again after the fix task was done, or after a close."""
     task = _done_fix_task(case)
-    if task is None:
+    if task is None and case.status is not TicketStatus.close_proposed:
         return []
+    if task is None:
+        # No fix task was done, but a close was proposed and the problem is back: reopen the case.
+        why = f"Reported again after the close was proposed: {analysis.summary or event.text}"
+        return [
+            Reopen(ticket_id=case.id, task_id=None, reason=why),
+            Flag(ticket_id=case.id, code="job_done_but_problem_persists", message=why),
+        ]
     why = f"Reported again after the fix was marked done: {analysis.summary or event.text}"
     return [
         Reopen(ticket_id=case.id, task_id=task.id, reason=why),
@@ -284,18 +293,18 @@ def _closure(
 
 
 def _partner_commands(
-    event: NormalizedEvent, analysis: Analysis, candidates: list[Case], playbook: Playbook
+    event: NormalizedEvent,
+    analysis: Analysis,
+    candidates: list[Case],
+    playbook: Playbook,
+    now: datetime,
 ) -> list[Command]:
     """Rule 10: a note from a technician, partner, owner or caller updates the task it concerns."""
     case = _match(analysis, event, candidates)
     if case is None:
-        return [
-            Flag(
-                ticket_id=None,
-                code="unmatched_event",
-                message=f"{event.source}: no open case found. Needs review. {event.text[:120]}",
-            )
-        ]
+        # No open case matches: a person decides, so the note becomes a case, never a dropped one.
+        cause = f"{event.source}: no open case matched"
+        return [_create(event, analysis, playbook, None, now, cause)]
     open_tasks = [t for t in case.tasks if t.is_open]
     # Owners only ever talk to Property Management.
     team = "property_management" if event.kind is EventKind.owner_email else event.actor_team
@@ -363,7 +372,7 @@ def reconcile(
 ) -> list[Command]:
     """`candidates`: cases found by ID routing (reservation, unit, ticket id), open or not."""
     if event.kind in PARTNER_KINDS:
-        return _partner_commands(event, analysis, candidates, playbook)
+        return _partner_commands(event, analysis, candidates, playbook, now)
 
     case_type = _known_case_type(playbook, analysis.case_type_id)
     case = _match(analysis, event, candidates)
@@ -405,34 +414,34 @@ def reconcile(
 
     if event.kind is EventKind.outbound_message:
         # Arbiter or staff told the guest the outcome: the second closure fact.
-        if case is None:
+        # Before the fix is confirmed, a message to the guest is not the outcome: no fact yet.
+        if case is None or case.fix_confirmed_at is None:
             return []
         commands.append(
             SetFacts(ticket_id=case.id, guest_informed=True, cause="The guest was told the outcome")
         )
-        if case.fix_confirmed_at is not None:
-            commands += _closure(case, playbook, False, True, analysis.summary or event.text)
+        commands += _closure(case, playbook, False, True, analysis.summary or event.text)
         return commands
 
     if category in ("noise", "status_update") and not analysis.problem_persists:
-        # Rule 7: only updates, never a new case.
+        # Rule 7: an update changes an open case. Without one, a status update is kept for a person.
         if case:
             commands.append(
                 UpdateCase(
                     ticket_id=case.id, note=analysis.summary or event.text, cause=event.source
                 )
             )
-        return commands
+            return commands
+        if category == "noise":
+            return []
+        cause = f"{event.source}: update, no open case"
+        return [_create(event, analysis, playbook, None, now, cause)]
 
     if category == "resolution_signal" or analysis.resolved:
         if case is None:
-            return [
-                Flag(
-                    ticket_id=None,
-                    code="ambiguous_ticket",
-                    message="Says it is fixed, but no single open case matches. Needs review.",
-                )
-            ]
+            # Says it is fixed but matches no open case: a person decides which problem it is.
+            cause = f"{event.source}: says it is fixed, no open case"
+            return [_create(event, analysis, playbook, None, now, cause)]
         from_guest = event.kind is EventKind.guest_message
         commands.append(
             SetFacts(
@@ -463,13 +472,21 @@ def reconcile(
         if override and override.reason.strip() and override.priority != case.priority:
             commands.append(
                 SetPriority(
-                    ticket_id=case.id, priority=override.priority, reason=override.reason.strip()
+                    ticket_id=case.id,
+                    priority=override.priority,
+                    reason=override.reason.strip(),
+                    response_minutes=playbook.response_minutes,
                 )
             )
         return commands
 
-    if category == "question" and case_type is not None and case_type.agent_may_resolve:
-        return [_create_resolved(event, analysis, case_type, now)]
+    if category == "question":
+        if case_type is not None and case_type.agent_may_resolve:
+            return [_create_resolved(event, analysis, case_type, now)]
+        if case_type is None:
+            return []  # information the agent answered alone: the message is the record
+        # A typed question the playbook does not let the agent close (an extension request, an
+        # item request) is work for a person: it falls through to a normal case.
 
     create = _create(event, analysis, playbook, case_type, now, f"{event.source}: new problem")
     commands.append(create)

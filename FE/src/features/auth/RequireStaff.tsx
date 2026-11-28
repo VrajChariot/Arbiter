@@ -37,7 +37,7 @@ export function RequireStaff({ roles }: { roles: Role[] }) {
     const next = encodeURIComponent(location.pathname + location.search)
     return <Navigate to={`/login?next=${next}`} replace />
   }
-  if (error || !me) {
+  if (!me) {
     return (
       <StatusCard title={t('en', 'error.generic')} role="alert">
         <Button variant="secondary" onClick={() => refetch()}>

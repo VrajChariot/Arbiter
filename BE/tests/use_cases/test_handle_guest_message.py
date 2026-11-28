@@ -18,7 +18,9 @@ async def directory(db):
     await db.commit()
 
 
-def decision(category, case_type_id="", reply="We are on it.", summary="", what="", why=""):
+def decision(
+    category, case_type_id="", reply="We are on it.", summary="", what="", why="", answered=True
+):
     return {
         "reply": reply,
         "category": category,
@@ -26,6 +28,7 @@ def decision(category, case_type_id="", reply="We are on it.", summary="", what=
         "summary": summary,
         "what": what,
         "why": why,
+        "answered": answered,
     }
 
 
@@ -88,11 +91,7 @@ async def test_model_failure_still_records_case_and_error(db, directory, playboo
     assert "could not process" in ticket.state["what"]
 
     kinds = set(
-        (
-            await db.execute(
-                select(TicketEventRow.kind).where(TicketEventRow.ticket_id == ticket.id)
-            )
-        )
+        (await db.execute(select(TicketEventRow.kind).where(TicketEventRow.ticket_id == ticket.id)))
         .scalars()
         .all()
     )
@@ -108,7 +107,8 @@ async def test_model_failure_still_records_case_and_error(db, directory, playboo
     assert turn_row.data["error"] == "timeout after 20s"
     assert turn_row.data["latency_ms"] >= 0
     conversation = await db.get(Conversation, result.conversation_id)
-    assert conversation.owner == ConversationOwner.agent
+    assert conversation.owner == ConversationOwner.human  # plan 3.3: a person takes over
+    assert conversation.attention_reason == "agent_error"
 
 
 async def test_emergency_skips_model_and_goes_to_a_person(db, directory, playbook, now):

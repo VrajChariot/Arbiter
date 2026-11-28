@@ -20,6 +20,13 @@ from pathlib import Path  # noqa: E402
 
 from app.adapters.db.models import Base  # noqa: E402
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider  # noqa: E402
+from app.auth.ratelimit import (  # noqa: E402
+    GUEST_MESSAGE_WINDOW_S,
+    GUEST_MESSAGES,
+    LOGIN_ATTEMPTS,
+    LOGIN_WINDOW_S,
+    RateLimiter,
+)
 from app.db import get_db  # noqa: E402
 from app.domain.playbook import Playbook  # noqa: E402
 from app.main import app  # noqa: E402
@@ -68,6 +75,8 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:
     # httpx's ASGITransport does not run the lifespan, so provide what it would.
     app.state.playbook = YamlPlaybookProvider(PLAYBOOK_PATH)
     app.state.hub = Hub()
+    app.state.login_limiter = RateLimiter(LOGIN_ATTEMPTS, LOGIN_WINDOW_S)
+    app.state.guest_message_limiter = RateLimiter(GUEST_MESSAGES, GUEST_MESSAGE_WINDOW_S)
     app.state.llm = FakeLLM()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c

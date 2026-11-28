@@ -30,10 +30,12 @@ jobs:
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - name: Create test database
         run: PGPASSWORD=arbiter psql -h localhost -U arbiter -d arbiter -c 'CREATE DATABASE arbiter_test;'
-      - run: uv sync
+      - run: uv sync --locked
       - run: uv run ruff check
+      - run: uv run ruff format --check
       - run: uv run pyrefly check
       - run: uv run alembic upgrade head
+      - run: uv run alembic check
       - run: uv run pytest
 
   frontend:

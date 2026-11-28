@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from app.domain.enums import Priority, Scope, TaskKind, TaskStatus, TicketStatus
 from app.domain.events import Analysis, EventKind, NormalizedEvent, PriorityOverride
 from app.domain.reconcile import (
@@ -113,6 +115,7 @@ def test_override_on_an_existing_case_sets_priority_with_reason(playbook):
     commands = reconcile(guest(), a, [existing], playbook, NOW)
     (change,) = ops(commands, SetPriority)
     assert (change.priority, change.reason) == (Priority.urgent, "Son has a runny nose")
+    assert change.response_minutes == playbook.response_minutes
 
 
 # Rule 5: closing: low and agent may resolve -> resolve; otherwise a person confirms
@@ -147,19 +150,34 @@ def test_a_question_the_agent_answers_still_creates_a_resolved_ticket(playbook):
     assert create.fix_confirmed and create.guest_informed
 
 
-def test_a_question_the_agent_may_not_resolve_opens_a_normal_case(playbook):
-    a = Analysis(category="question", case_type_id="stay_extension", summary="One more week?")
-    create = only_create(reconcile(guest("can I stay a week longer?"), a, [], playbook, NOW))
-    assert create.status is TicketStatus.open
+def test_a_question_with_no_case_type_opens_no_case(playbook):
+    a = Analysis(category="question", case_type_id=None, summary="Where are the blankets?")
+    assert reconcile(guest("where are the extra blankets?"), a, [], playbook, NOW) == []
 
 
-# Rule 7: noise and status updates never create
-def test_noise_and_status_updates_never_create_a_case(playbook):
-    for category in ("noise", "status_update"):
-        a = Analysis(category=category, summary="thanks")
-        assert reconcile(guest("thanks"), a, [], playbook, NOW) == []
+@pytest.mark.parametrize("case_type_id", ["item_request", "stay_extension"])
+def test_a_typed_question_the_agent_may_not_resolve_is_work_for_a_person(playbook, case_type_id):
+    a = Analysis(category="question", case_type_id=case_type_id, summary="Can I stay longer?")
+    create = only_create(reconcile(guest("can I stay one more night?"), a, [], playbook, NOW))
+    assert create.case_type_id == case_type_id and create.status is TicketStatus.open
+
+
+# Rule 7: noise never creates; a status update that finds no open case is kept for a person
+def test_noise_on_an_open_case_only_adds_a_note_and_never_creates(playbook):
     existing = make_case(playbook)
-    a = Analysis(category="status_update", case_type_id="no_heating_hot_water", summary="any news?")
+    a = Analysis(category="noise", summary="thanks")
+    commands = reconcile(guest("thanks"), a, [existing], playbook, NOW)
+    assert [type(c) for c in commands] == [UpdateCase]
+
+
+def test_a_status_update_with_no_open_case_is_kept_for_a_person(playbook):
+    a = Analysis(category="status_update", case_type_id="no_heating_hot_water", summary="News?")
+    create = only_create(reconcile(guest("any news?"), a, [], playbook, NOW))
+    assert (create.case_type_id, [t.kind for t in create.tasks]) == (
+        None,
+        [TaskKind.guest_contact],
+    )
+    existing = make_case(playbook)
     commands = reconcile(guest("any news?"), a, [existing], playbook, NOW)
     assert [type(c) for c in commands] == [UpdateCase]
 
@@ -220,11 +238,11 @@ def test_unknown_sender_without_a_matching_task_is_flagged_not_guessed(playbook)
     assert not ops(commands, UpdateTask)
 
 
-def test_partner_event_without_any_case_is_flagged_and_never_creates(playbook):
+def test_partner_note_without_any_case_becomes_a_case_and_is_never_flagged(playbook):
     a = Analysis(category="new_issue", case_type_id="no_heating_hot_water", summary="x")
     commands = reconcile(partner("something"), a, [], playbook, NOW)
-    assert [c.code for c in ops(commands, Flag)] == ["unmatched_event"]
-    assert not ops(commands, CreateCase)
+    assert not ops(commands, Flag)
+    assert [type(c) for c in commands] == [CreateCase]
 
 
 def test_technician_fixed_confirms_the_fix_and_asks_to_tell_the_guest(playbook):
@@ -259,6 +277,16 @@ def test_telling_the_guest_after_the_fix_proposes_the_close(playbook):
     assert ops(commands, ProposeClose)[0].outcome == "propose"
 
 
+def test_telling_the_guest_before_the_fix_records_nothing(playbook):
+    case = make_case(playbook)
+    e = NormalizedEvent(
+        at=NOW, kind=EventKind.outbound_message, source="agent", text="We are looking into it",
+        reservation_id=RSV, unit_id=UNIT,
+    )  # fmt: skip
+    a = Analysis(category="status_update", ticket_number=case.number, summary="Told the guest")
+    assert reconcile(e, a, [case], playbook, NOW) == []
+
+
 # Rule 12: a close needs both facts
 def test_guest_saying_fixed_confirms_both_facts(playbook):
     case = make_case(playbook)
@@ -269,12 +297,12 @@ def test_guest_saying_fixed_confirms_both_facts(playbook):
     assert ops(commands, ProposeClose)
 
 
-def test_resolution_signal_with_no_single_matching_case_is_flagged(playbook):
+def test_resolution_signal_with_no_single_matching_case_becomes_a_case_for_a_person(playbook):
     a = Analysis(category="resolution_signal", summary="ok fixed")
     two = [make_case(playbook, number=1), make_case(playbook, "lockout_access", number=2)]
     commands = reconcile(guest("fixed"), a, two, playbook, NOW)
-    assert [c.code for c in ops(commands, Flag)] == ["ambiguous_ticket"]
-    assert not ops(commands, ProposeClose)
+    assert not ops(commands, Flag) and not ops(commands, ProposeClose)
+    assert [c.case_type_id for c in ops(commands, CreateCase)] == [None]
 
 
 # Emergency
@@ -328,3 +356,61 @@ def test_every_command_serialises(playbook):
     a = Analysis(category="new_issue", case_type_id="no_heating_hot_water", summary="x")
     for command in reconcile(guest(), a, [], playbook, NOW):
         assert command.model_dump_json()
+
+
+# Rule 9: still broken on a close proposal reopens the case itself: there is no done fix task
+def test_still_broken_on_a_close_proposed_case_reopens_the_case(playbook):
+    case = make_case(playbook, status=TicketStatus.close_proposed)
+    a = Analysis(
+        category="new_issue", case_type_id="no_heating_hot_water", problem_persists=True,
+        summary="still cold",
+    )  # fmt: skip
+    commands = reconcile(guest("still cold"), a, [case], playbook, NOW)
+    (reopen,) = ops(commands, Reopen)
+    assert reopen.task_id is None
+    assert [f.code for f in ops(commands, Flag)] == ["job_done_but_problem_persists"]
+
+
+def test_still_broken_on_an_open_case_without_a_done_fix_only_updates_it(playbook):
+    case = make_case(playbook)
+    a = Analysis(
+        category="new_issue", case_type_id="no_heating_hot_water", problem_persists=True,
+        summary="still cold",
+    )  # fmt: skip
+    commands = reconcile(guest("still cold"), a, [case], playbook, NOW)
+    assert [type(c) for c in commands] == [UpdateCase]
+
+
+# Untyped cases are titled from the model's summary, never from the raw guest text
+@pytest.mark.parametrize(
+    ("summary", "title"),
+    [
+        ("Guest reports a cold flat", "Guest reports a cold flat"),
+        ("x" * 120, "x" * 80),
+        ("", "New guest message"),
+    ],
+)
+def test_untyped_case_title_is_never_the_raw_guest_text(playbook, summary, title):
+    a = Analysis(category="new_issue", summary=summary)
+    text = "the heating is broken and my kid is cold"
+    create = only_create(reconcile(guest(text), a, [], playbook, NOW))
+    assert create.title == title
+
+
+# A note or a fixed signal that finds no open case is kept for a person, never dropped
+def test_a_partner_note_with_no_open_case_becomes_a_case_for_a_person(playbook):
+    a = Analysis(category="status_update", summary="Part arrives Monday")
+    create = only_create(reconcile(partner("Part arrives Monday"), a, [], playbook, NOW))
+    assert (create.case_type_id, create.team) == (None, "guest_comms")
+
+
+def test_a_fixed_signal_with_no_open_case_becomes_a_case_for_a_person(playbook):
+    a = Analysis(category="resolution_signal", summary="Heating works again")
+    create = only_create(reconcile(guest("it works now"), a, [], playbook, NOW))
+    assert (create.case_type_id, create.status) == (None, TicketStatus.open)
+
+
+# Noise never creates a case
+def test_noise_never_creates_a_case(playbook):
+    a = Analysis(category="noise", summary="thanks")
+    assert reconcile(guest("thanks"), a, [], playbook, NOW) == []

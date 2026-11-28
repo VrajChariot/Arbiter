@@ -28,6 +28,7 @@ class IssueCode(StrEnum):
     cleaning_not_moved_with_checkout = "cleaning_not_moved_with_checkout"
     departure_cleaning_after_extension = "departure_cleaning_after_extension"
     request_with_wrong_team = "request_with_wrong_team"
+    repeat_issue_on_unit = "repeat_issue_on_unit"
 
 
 class Issue(BaseModel):
@@ -47,6 +48,7 @@ class CleaningFacts(BaseModel):
 class CheckContext(BaseModel):
     last_guest_facing_message: str | None = None  # the last thing the guest was told
     cleaning: CleaningFacts | None = None
+    repeat_of_closed_case: bool = False  # the caller found a closed case of this type on the unit
 
 
 # Heuristic, EN and DE: a message that promises waiting but names no time or deadline.
@@ -102,6 +104,13 @@ def find_issues(
                 add(IssueCode.task_overdue, f"Overdue: {task.title} ({task.team})", task.id)
         if case.status is not TicketStatus.close_proposed and not case.open_blocking_tasks():
             add(IssueCode.no_next_step, "Open case with no open task: nobody has the next step")
+
+    if context.repeat_of_closed_case and case.is_open:
+        add(
+            IssueCode.repeat_issue_on_unit,
+            "The same problem was closed earlier on this unit: look for the cause, "
+            "not only the symptom",
+        )
 
     case_type = playbook.case(case.case_type) if case.case_type else None
     if case_type is not None:

@@ -112,7 +112,7 @@
   --background: var(--color-dark-80);
   --background-secondary: var(--color-dark-60);
   --background-foreground: var(--color-dark-60);
-  --background-inverse: var(--color-dark-10);
+  --background-inverse: var(--color-light-100); /* dark mode: light bubble, so text-inverse (dark) stays readable */
   --background-button-primary: var(--color-light-100);
   --background-button-secondary: var(--color-dark-20);
   --background-thumbnail: var(--color-dark-10);

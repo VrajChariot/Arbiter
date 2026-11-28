@@ -1,16 +1,16 @@
-import type { Lang } from '@/lib/i18n'
+import { formatDate, type Lang } from '@/lib/i18n'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
-/** "3 minutes ago", "in 2 hours", "yesterday": coarse, never seconds. */
+/** "3 minutes ago", "in 2 hours" within 24 h, then an absolute date. Never seconds. */
 export function relativeTime(iso: string, lang: Lang): string {
   const rtf = new Intl.RelativeTimeFormat(lang === 'de' ? 'de' : 'en', { numeric: 'auto' })
   const diff = Date.parse(iso) - Date.now()
+  if (Math.abs(diff) >= DAY) return formatDate(iso, lang)
   if (Math.abs(diff) < HOUR) return rtf.format(Math.round(diff / MINUTE), 'minute')
-  if (Math.abs(diff) < DAY) return rtf.format(Math.round(diff / HOUR), 'hour')
-  return rtf.format(Math.round(diff / DAY), 'day')
+  return rtf.format(Math.round(diff / HOUR), 'hour')
 }
 
 /** Exact timestamp for drawers and tooltips. */

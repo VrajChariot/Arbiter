@@ -27,7 +27,7 @@ async def create_staff_session(db: AsyncSession, user_id: uuid.UUID) -> tuple[st
 
 
 async def create_guest_session(
-    db: AsyncSession, reservation_id: str, expires_at: datetime
+    db: AsyncSession, reservation_id: str, expires_at: datetime, link_id: uuid.UUID
 ) -> tuple[str, datetime]:
     raw, digest = new_token()
     db.add(
@@ -35,6 +35,7 @@ async def create_guest_session(
             token_hash=digest,
             kind=SessionKind.guest,
             reservation_id=reservation_id,
+            link_id=link_id,
             expires_at=expires_at,
         )
     )
@@ -65,5 +66,23 @@ async def revoke(db: AsyncSession, raw: str | None) -> None:
     await db.execute(
         update(AuthSession)
         .where(AuthSession.token_hash == hash_token(raw), AuthSession.revoked_at.is_(None))
+        .values(revoked_at=_now())
+    )
+
+
+async def revoke_for_link(db: AsyncSession, link_id: uuid.UUID) -> None:
+    """Ends every guest session that was exchanged from this link."""
+    await db.execute(
+        update(AuthSession)
+        .where(AuthSession.link_id == link_id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=_now())
+    )
+
+
+async def revoke_for_user(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Ends every staff session of a user (role change, removal)."""
+    await db.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=_now())
     )

@@ -1,6 +1,8 @@
 import pytest
+from sqlalchemy import select
 
 from app.adapters.arbio_import import import_arbio, load_arbio
+from app.adapters.db.models import Reservation
 from app.main import app
 from app.use_cases.guest_links import issue_guest_link
 
@@ -26,6 +28,7 @@ def decision(**overrides):
         "summary": "No hot water",
         "what": "Hot water is off.",
         "why": "Guest cannot shower.",
+        "answered": True,
     }
     return {**base, **overrides}
 
@@ -63,3 +66,34 @@ async def test_send_message_returns_reply_and_persists_both(client, guest_sessio
 async def test_empty_message_is_rejected(client, guest_session):
     r = await client.post("/api/guest/messages", json={"text": "   "})
     assert r.status_code == 422
+
+
+async def _other_reservation_id(db) -> str:
+    return (
+        await db.execute(
+            select(Reservation.id).where(Reservation.id != RSV).order_by(Reservation.id).limit(1)
+        )
+    ).scalar_one()
+
+
+async def test_guest_sees_only_own_conversation(client, guest_session, db):
+    app.state.llm.outcomes = [decision()]
+    await client.post("/api/guest/messages", json={"text": "No hot water since morning"})
+    mine = (await client.get("/api/guest/conversation")).json()
+    assert mine["messages"][0]["text"] == "No hot water since morning"
+
+    other_rsv = await _other_reservation_id(db)
+    other_url = await issue_guest_link(db, other_rsv, None)
+    await db.commit()
+    client.cookies.delete("arbiter_guest")
+    r = await client.post("/api/auth/guest/exchange", json={"token": other_url.rsplit("/g/", 1)[1]})
+    assert r.status_code == 200
+
+    theirs = (await client.get("/api/guest/conversation")).json()
+    assert theirs["conversation_id"] != mine["conversation_id"]
+    assert theirs["messages"] == []
+
+
+@pytest.mark.parametrize("path", ["/api/tickets", "/api/playbook"])
+async def test_guest_cookie_cannot_reach_staff_routes(client, guest_session, path):
+    assert (await client.get(path)).status_code == 401

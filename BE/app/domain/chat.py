@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -10,6 +11,7 @@ class ChatMessage(BaseModel):
     role: MessageRole
     text: str
     at: datetime
+    kind: Literal["text", "emergency"] = "text"  # "emergency": the guest UI shows the 112 card
 
 
 class ReservationInfo(BaseModel):

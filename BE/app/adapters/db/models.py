@@ -68,6 +68,9 @@ class AuthSession(Base):
     kind: Mapped[SessionKind] = mapped_column(sa.Enum(SessionKind, native_enum=False, length=16))
     user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
     reservation_id: Mapped[str | None] = mapped_column(sa.ForeignKey("reservations.id"))
+    link_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("guest_access_links.id", ondelete="CASCADE")
+    )
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
@@ -167,14 +170,16 @@ class TicketReservation(Base):
     __tablename__ = "ticket_reservations"
 
     ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"), primary_key=True)
-    reservation_id: Mapped[str] = mapped_column(sa.ForeignKey("reservations.id"), primary_key=True)
+    reservation_id: Mapped[str] = mapped_column(
+        sa.ForeignKey("reservations.id"), primary_key=True, index=True
+    )
 
 
 class TicketUnit(Base):
     __tablename__ = "ticket_units"
 
     ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"), primary_key=True)
-    unit_id: Mapped[str] = mapped_column(sa.ForeignKey("units.id"), primary_key=True)
+    unit_id: Mapped[str] = mapped_column(sa.ForeignKey("units.id"), primary_key=True, index=True)
 
 
 class TaskRow(Base):
@@ -213,7 +218,8 @@ class TicketEventRow(Base):
     __tablename__ = "ticket_events"
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
-    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"))
+    seq: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), unique=True)  # event order
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"), index=True)
     task_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tasks.id"))
     at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
     actor: Mapped[EventActor] = mapped_column(_enum(EventActor))
@@ -234,6 +240,7 @@ class Conversation(Base):
         _enum(ConversationOwner), server_default=ConversationOwner.agent.value
     )
     language: Mapped[str] = mapped_column(sa.Text, server_default="en")
+    attention_reason: Mapped[str | None] = mapped_column(sa.Text)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )

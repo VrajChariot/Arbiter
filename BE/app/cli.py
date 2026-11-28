@@ -5,18 +5,21 @@ import asyncio
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.arbio_import import import_arbio, load_arbio
-from app.adapters.arbio_people import staff_from_people
+from app.adapters.arbio_people import SeedUser, staff_from_people
 from app.adapters.db.models import Guest, Reservation, Unit, User
+from app.auth import sessions
 from app.auth.passwords import hash_password
 from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.domain.auth import Role
-from app.use_cases.guest_links import issue_guest_link
+from app.use_cases.guest_links import ReservationCancelled, issue_guest_link
 
 BE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,30 +29,54 @@ def _data_dir() -> Path:
     return path if path.is_absolute() else BE_ROOT / path
 
 
+async def apply_staff(db: AsyncSession, users: list[SeedUser], password_hash: str) -> list[str]:
+    """Upserts staff. Existing password hashes are kept (coalesce); field users never get one.
+    Sessions end for users who became field staff or left the directory (login disabled).
+    Returns the emails that were removed."""
+    existing = {u.email: u for u in (await db.execute(select(User))).scalars()}
+    for u in users:
+        prior = existing.get(u.email)
+        values = {
+            "email": u.email,
+            "name": u.name,
+            "role": u.role,
+            "team": u.team,
+            "phone": u.phone,
+            "password_hash": None if u.role is Role.field else password_hash,
+        }
+        stmt = insert(User).values(**values)
+        set_: dict[str, Any] = {
+            k: v for k, v in values.items() if k not in ("email", "password_hash")
+        }
+        set_["password_hash"] = (
+            None
+            if u.role is Role.field
+            else func.coalesce(User.password_hash, stmt.excluded.password_hash)
+        )
+        await db.execute(stmt.on_conflict_do_update(index_elements=["email"], set_=set_))
+        if prior is not None and u.role is Role.field and prior.role is not Role.field:
+            await sessions.revoke_for_user(db, prior.id)
+    seeded = {u.email for u in users}
+    removed = sorted(email for email in existing if email not in seeded)
+    for email in removed:
+        await sessions.revoke_for_user(db, existing[email].id)
+        await db.execute(
+            update(User).where(User.id == existing[email].id).values(password_hash=None)
+        )
+    return removed
+
+
 async def seed_staff() -> int:
     settings = get_settings()
     if not settings.seed_staff_password:
         print("SEED_STAFF_PASSWORD is required", file=sys.stderr)
         return 1
     users = staff_from_people(load_arbio(_data_dir()).people)
-    password_hash = hash_password(settings.seed_staff_password)
     async with SessionLocal() as db:
-        for u in users:
-            values = {
-                "email": u.email,
-                "name": u.name,
-                "role": u.role,
-                "team": u.team,
-                "phone": u.phone,
-                "password_hash": None if u.role is Role.field else password_hash,
-            }
-            stmt = insert(User).values(**values)
-            await db.execute(
-                stmt.on_conflict_do_update(
-                    index_elements=["email"], set_={k: v for k, v in values.items() if k != "email"}
-                )
-            )
+        removed = await apply_staff(db, users, hash_password(settings.seed_staff_password))
         await db.commit()
+    for email in removed:
+        print(f"removed {email}: sessions revoked, login disabled")
     for u in users:
         print(f"{u.role.value:10} {u.team or '-':20} {u.email}  {u.name}")
     return 0
@@ -95,7 +122,11 @@ async def issue_guest_links_cmd(limit: int, reservations: list[str]) -> int:
             print(f"unknown reservation(s): {sorted(missing)}", file=sys.stderr)
             return 1
         for reservation, guest, unit in rows:
-            url = await issue_guest_link(db, reservation.id, None)
+            try:
+                url = await issue_guest_link(db, reservation.id, None)
+            except ReservationCancelled:
+                print(f"{reservation.id} is cancelled: no link issued", file=sys.stderr)
+                return 1
             print(f"{reservation.id}  {guest.name}  {unit.name}  {url}")
         await db.commit()
     return 0

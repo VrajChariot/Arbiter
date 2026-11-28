@@ -44,7 +44,7 @@ function Bubble({
 
   return (
     <div className={cn('flex flex-col', isGuest ? 'items-start' : 'items-end')}>
-      {showSender && <span className="t-sans-12 mb-1 px-1 text-muted-foreground">{sender}</span>}
+      {showSender && !isGuest && <span className="t-sans-12 mb-1 px-1 text-muted-foreground">{sender}</span>}
       <div
         className={cn(
           'rounded-card px-4 py-3 break-words whitespace-pre-wrap [overflow-wrap:anywhere] t-sans-14',
@@ -53,6 +53,14 @@ function Bubble({
         )}
       >
         {item.text}
+        {item.kind === 'emergency' && (
+          <a
+            href="tel:112"
+            className="mt-3 flex min-h-11 items-center justify-center rounded-md bg-destructive px-4 t-sans-14 font-medium text-white"
+          >
+            {t(lang, 'chat.call112')}
+          </a>
+        )}
       </div>
       {item.local === 'sending' && (
         <span className="t-sans-12 mt-1 px-1 text-muted-foreground">{t(lang, 'chat.sending')}</span>

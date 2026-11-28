@@ -12,7 +12,7 @@ from app.domain.tasks import Case
 class ApplyResult:
     created: list[uuid.UUID] = field(default_factory=list)
     touched: set[uuid.UUID] = field(default_factory=set)
-    flags: list[Flag] = field(default_factory=list)  # includes flags that belong to no case
+    flags: list[Flag] = field(default_factory=list)
 
 
 class TicketStore(Protocol):

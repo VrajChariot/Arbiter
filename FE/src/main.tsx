@@ -14,10 +14,10 @@ initTheme()
 
 const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({
-    // Any 401 on a staff query means the session is gone: refetching `me` sends RequireStaff to /login.
+    // Any 401 on a staff query means the session is gone: reset `me` (drops its cached data) so RequireStaff sends us to /login.
     onError: (error, query) => {
       if (isUnauthorized(error) && query.queryKey[0] && (query.queryKey[0] as { _id?: string })._id !== 'me') {
-        void queryClient.invalidateQueries({ queryKey: meQueryKey() })
+        void queryClient.resetQueries({ queryKey: meQueryKey() })
       }
     },
   }),

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,26 +14,27 @@ import { ticketKeys } from './queries'
 
 type Props = { ticketId: string; lang: Lang; onClose: () => void }
 
-/** Right-hand 480px panel. The URL carries the ticket id; the board stays mounted behind it. */
+/** Right-hand 480px panel. The URL carries the ticket id; the board behind it is `inert` (see BoardPage). */
 export function TicketDrawer({ ticketId, lang, onClose }: Props) {
   const detail = useQuery({
     queryKey: ticketKeys.detail(ticketId),
     queryFn: async () => (await getTicket({ path: { ticket_id: ticketId }, throwOnError: true })).data,
     retry: false,
   })
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  const hasData = detail.data !== undefined
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const ticket = detail.data
 
-  // Return focus to the opening card when the drawer closes (the board stays mounted).
+  // Focus the dialog on mount (even while loading); return focus to the opening card on close.
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
-    return () => opener?.focus()
-  }, [])
-
-  // Move focus into the drawer once its content exists.
-  useEffect(() => {
-    if (hasData) titleRef.current?.focus()
-  }, [hasData])
+    dialogRef.current?.focus()
+    return () => {
+      // The board wrapper is `inert` while the drawer is open, which also drops focus, so the
+      // opener cannot be remembered: find its card again once `inert` is gone.
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>(`[data-ticket-card="${ticketId}"]`)?.focus()
+      })
+    }
+  }, [ticketId])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -43,20 +44,22 @@ export function TicketDrawer({ ticketId, lang, onClose }: Props) {
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const ticket = detail.data
   return (
     <>
       <div aria-hidden onClick={onClose} className="fixed inset-0 z-40 bg-foreground/20" />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="ticket-drawer-title"
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[480px] flex-col bg-background shadow-xl"
+        tabIndex={-1}
+        aria-labelledby={ticket ? 'ticket-drawer-title' : undefined}
+        aria-label={ticket ? undefined : t(lang, 'drawer.loading')}
+        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[480px] flex-col bg-background shadow-xl outline-none"
       >
         <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
           {ticket ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="t-mono-12uc text-muted-foreground">ARB-{ticket.number}</span>
+              <span className="t-mono-12uc text-foreground/70">ARB-{ticket.number}</span>
               <Chip tone={statusTone[ticket.status]}>{t(lang, statusKey(ticket.status))}</Chip>
             </div>
           ) : (
@@ -81,7 +84,7 @@ export function TicketDrawer({ ticketId, lang, onClose }: Props) {
             </div>
           )}
 
-          {detail.isError && (
+          {detail.isError && !ticket && (
             <div className="flex flex-col items-start gap-3">
               <p role="alert" className="t-sans-14">
                 {errorMessage(detail.error, t(lang, 'error.generic'))}
@@ -92,33 +95,25 @@ export function TicketDrawer({ ticketId, lang, onClose }: Props) {
             </div>
           )}
 
-          {ticket && <TicketBody ticket={ticket} lang={lang} titleRef={titleRef} />}
+          {ticket && <TicketBody ticket={ticket} lang={lang} />}
         </div>
       </div>
     </>
   )
 }
 
-function TicketBody({
-  ticket,
-  lang,
-  titleRef,
-}: {
-  ticket: TicketDetail
-  lang: Lang
-  titleRef: RefObject<HTMLHeadingElement | null>
-}) {
+function TicketBody({ ticket, lang }: { ticket: TicketDetail; lang: Lang }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h2 id="ticket-drawer-title" ref={titleRef} tabIndex={-1} className="t-display-24 outline-none">
+        <h2 id="ticket-drawer-title" className="t-display-24">
           {ticket.title}
         </h2>
         <div className="flex flex-wrap gap-1.5">
           <Chip tone={priorityTone[ticket.priority]}>{t(lang, priorityKey(ticket.priority))}</Chip>
           <Chip tone="neutral">{humanize(ticket.team)}</Chip>
         </div>
-        {ticket.summary && <p className="t-sans-14 text-muted-foreground">{ticket.summary}</p>}
+        {ticket.summary && <p className="t-sans-14 text-foreground/70">{ticket.summary}</p>}
       </div>
 
       <Section label={t(lang, 'drawer.what')}>{ticket.what}</Section>
@@ -127,16 +122,16 @@ function TicketBody({
 
       <Section label={t(lang, 'drawer.scope')}>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt className="text-muted-foreground">{t(lang, 'drawer.units')}</dt>
+          <dt className="text-foreground/70">{t(lang, 'drawer.units')}</dt>
           <dd>{ticket.unit_names.join(', ') || '—'}</dd>
-          <dt className="text-muted-foreground">{t(lang, 'drawer.guests')}</dt>
+          <dt className="text-foreground/70">{t(lang, 'drawer.guests')}</dt>
           <dd>{ticket.guest_names.join(', ') || '—'}</dd>
         </dl>
       </Section>
 
       <Section label={t(lang, 'drawer.tasks')}>
         {ticket.tasks.length === 0 ? (
-          <p className="text-muted-foreground">{t(lang, 'drawer.noTasks')}</p>
+          <p className="text-foreground/70">{t(lang, 'drawer.noTasks')}</p>
         ) : (
           <ol className="flex flex-col divide-y divide-border">
             {ticket.tasks.map((task) => (
@@ -145,7 +140,7 @@ function TicketBody({
                   <span className="font-medium">{task.title}</span>
                   <Chip tone={taskTone[task.status]}>{t(lang, taskKey(task.status))}</Chip>
                 </div>
-                <div className="t-sans-12 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+                <div className="t-sans-12 flex flex-wrap gap-x-3 gap-y-1 text-foreground/70">
                   <span>{humanize(task.team)}</span>
                   <span>
                     {t(lang, 'drawer.assignee')}: {task.assignee_name ?? t(lang, 'drawer.unassigned')}
@@ -164,12 +159,12 @@ function TicketBody({
 
       <Section label={t(lang, 'drawer.timeline')}>
         {ticket.events.length === 0 ? (
-          <p className="text-muted-foreground">{t(lang, 'drawer.noEvents')}</p>
+          <p className="text-foreground/70">{t(lang, 'drawer.noEvents')}</p>
         ) : (
           <ol className="flex flex-col gap-3">
             {ticket.events.map((event, i) => (
               <li key={`${event.at}-${i}`} className="flex flex-col">
-                <span className="t-sans-12 text-muted-foreground">
+                <span className="t-sans-12 text-foreground/70">
                   {exactTime(event.at, lang)} · {humanize(event.actor)} · {relativeTime(event.at, lang)}
                 </span>
                 <span>
@@ -201,7 +196,7 @@ function TicketBody({
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="t-sans-12uc text-muted-foreground">{label}</h3>
+      <h3 className="t-sans-12uc text-foreground/70">{label}</h3>
       <div className="t-sans-14">{children}</div>
     </section>
   )

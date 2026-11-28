@@ -38,15 +38,16 @@ export function BoardPage() {
     )
 
   return (
-    <div className="flex flex-col gap-6">
+    <>
+      <div inert={ticketId ? true : undefined} className="flex flex-col gap-6">
       <header className="flex items-baseline justify-between gap-4">
         <h1 className="t-display-32">{t(LANG, 'board.title')}</h1>
         {tickets.data && tickets.data.length > 0 && (
-          <span className="t-sans-14 text-muted-foreground">{tickets.data.length}</span>
+          <span className="t-sans-14 text-foreground/70">{tickets.data.length}</span>
         )}
       </header>
 
-      {tickets.isError && (
+      {tickets.isError && !tickets.data && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="t-sans-14">
             {errorMessage(tickets.error, t(LANG, 'error.generic'))}
@@ -66,7 +67,7 @@ export function BoardPage() {
       )}
 
       {tickets.data && tickets.data.length === 0 && (
-        <p className="t-display-20 py-12 text-center text-muted-foreground">{t(LANG, 'board.empty')}</p>
+        <p className="t-display-20 py-12 text-center text-foreground/70">{t(LANG, 'board.empty')}</p>
       )}
 
       {tickets.data && tickets.data.length > 0 && (
@@ -94,8 +95,9 @@ export function BoardPage() {
         </div>
       )}
 
+      </div>
       {ticketId && <TicketDrawer key={ticketId} ticketId={ticketId} lang={LANG} onClose={closeDrawer} />}
-    </div>
+    </>
   )
 }
 
@@ -114,12 +116,12 @@ function Column({
 }) {
   return (
     <section aria-labelledby={`col-${columnKey}`} className="flex min-w-0 flex-col gap-3">
-      <h2 id={`col-${columnKey}`} className="t-sans-12uc flex items-center justify-between text-muted-foreground">
+      <h2 id={`col-${columnKey}`} className="t-sans-12uc flex items-center justify-between text-foreground/70">
         <span>{t(LANG, `board.column.${columnKey}`)}</span>
         <span>{count}</span>
       </h2>
       {tickets.length === 0 ? (
-        <p className="t-sans-14 rounded-card border border-dashed border-border p-4 text-muted-foreground">
+        <p className="t-sans-14 rounded-card border border-dashed border-border p-4 text-foreground/70">
           {t(LANG, `board.column.empty.${columnKey}`)}
         </p>
       ) : (

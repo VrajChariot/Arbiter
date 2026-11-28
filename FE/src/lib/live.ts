@@ -10,17 +10,19 @@ const BACKOFF_MS = [1000, 2000, 5000, 10000]
  * Opens the server-push WebSocket for the principal kind and reconnects with backoff.
  * `connected` goes false as soon as the socket drops; show a banner only after a grace period.
  * Close code 4401 means the session is gone: staff go to /login, guests get `onUnauthorized`.
+ * `onReconnect` fires on every open after the first, so callers can refetch what the socket missed.
  */
 export function useLiveEvents(
   kind: 'staff' | 'guest',
   onEvent?: (event: LiveEvent) => void,
   onUnauthorized?: () => void,
+  onReconnect?: () => void,
 ): { connected: boolean } {
   const navigate = useNavigate()
   const [connected, setConnected] = useState(true)
-  const handlers = useRef({ onEvent, onUnauthorized })
+  const handlers = useRef({ onEvent, onUnauthorized, onReconnect })
   useEffect(() => {
-    handlers.current = { onEvent, onUnauthorized }
+    handlers.current = { onEvent, onUnauthorized, onReconnect }
   })
 
   useEffect(() => {
@@ -28,6 +30,7 @@ export function useLiveEvents(
     let timer: ReturnType<typeof setTimeout> | undefined
     let attempt = 0
     let stopped = false
+    let openedBefore = false
 
     const open = () => {
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
@@ -35,6 +38,8 @@ export function useLiveEvents(
       socket.onopen = () => {
         attempt = 0
         setConnected(true)
+        if (openedBefore) handlers.current.onReconnect?.()
+        openedBefore = true
       }
       socket.onmessage = (message) => {
         const event = JSON.parse(message.data) as LiveEvent

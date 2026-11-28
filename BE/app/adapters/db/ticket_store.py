@@ -17,6 +17,7 @@ from app.adapters.db.models import (
     TicketEventRow,
     TicketReservation,
     TicketUnit,
+    User,
 )
 from app.domain.enums import (
     CLOSED_STATUSES,
@@ -41,8 +42,11 @@ from app.domain.reconcile import (
     UpdateCase,
     UpdateTask,
 )
+from app.domain.sla import due_at as sla_due_at
 from app.domain.tasks import Case, Task, TaskSpec, closure_blockers, derived_status
 from app.ports.tickets import ApplyResult
+
+BOARD_CLOSED_LIMIT = 50  # the staff board shows every open case and this many closed ones
 
 
 def _task(row: TaskRow) -> Task:
@@ -95,6 +99,13 @@ class PostgresTicketStore:
         units = (
             await self.db.execute(select(TicketUnit).where(TicketUnit.ticket_id.in_(ids)))
         ).scalars()
+        owner_ids = {t.guest_owner_user_id for t in tickets if t.guest_owner_user_id}
+        owner_names: dict[uuid.UUID, str] = {}
+        if owner_ids:
+            owner_rows = await self.db.execute(
+                select(User.id, User.name).where(User.id.in_(owner_ids))
+            )
+            owner_names = {row.id: row.name for row in owner_rows}
         res_by: dict[uuid.UUID, list[str]] = {}
         for r in reservations:
             res_by.setdefault(r.ticket_id, []).append(r.reservation_id)
@@ -115,12 +126,16 @@ class PostgresTicketStore:
                 priority=t.priority,
                 team=t.team,
                 problem=t.problem,
+                guest_owner_name=owner_names.get(t.guest_owner_user_id)
+                if t.guest_owner_user_id
+                else None,
                 fix_confirmed_at=t.fix_confirmed_at,
                 guest_informed_at=t.guest_informed_at,
                 resolution_note=t.resolution_note,
                 reservation_ids=sorted(res_by.get(t.id, [])),
                 unit_ids=sorted(unit_by.get(t.id, [])),
                 created_at=t.created_at,
+                updated_at=t.updated_at,
                 tasks=tasks_by.get(t.id, []),
             )
             for t in tickets
@@ -130,10 +145,27 @@ class PostgresTicketStore:
         ticket = await self.db.get(Ticket, ticket_id)
         return (await self._cases([ticket]))[0] if ticket else None
 
-    async def list_cases(self, limit: int = 200) -> list[Case]:
-        """Most recently updated cases first (the staff board)."""
+    async def list_cases(self, closed_limit: int = BOARD_CLOSED_LIMIT) -> list[Case]:
+        """The staff board: all open cases plus the `closed_limit` most recently closed."""
+        recent_closed = (
+            select(Ticket.id)
+            .where(Ticket.status.in_(CLOSED_STATUSES))
+            .order_by(Ticket.updated_at.desc())
+            .limit(closed_limit)
+        )
         rows = (
-            (await self.db.execute(select(Ticket).order_by(Ticket.updated_at.desc()).limit(limit)))
+            (
+                await self.db.execute(
+                    select(Ticket)
+                    .where(
+                        or_(
+                            Ticket.status.not_in(CLOSED_STATUSES),
+                            Ticket.id.in_(recent_closed),
+                        )
+                    )
+                    .order_by(Ticket.updated_at.desc())
+                )
+            )
             .scalars()
             .all()
         )
@@ -234,6 +266,16 @@ class _Run:
         ticket.updated_at = self.now
         return ticket
 
+    async def _open_blocking_rows(self, ticket_id: uuid.UUID) -> list[TaskRow]:
+        rows = await self.db.execute(
+            select(TaskRow).where(
+                TaskRow.ticket_id == ticket_id,
+                TaskRow.blocks_closure.is_(True),
+                TaskRow.status.not_in(FINISHED_TASK_STATUSES),
+            )
+        )
+        return list(rows.scalars())
+
     async def _case(self, ticket: Ticket) -> Case:
         await self.db.flush()
         return (await PostgresTicketStore(self.db)._cases([ticket]))[0]
@@ -297,17 +339,22 @@ class _Run:
                     data={"from": ticket.priority.value, "to": command.priority.value},
                 )
                 ticket.priority, ticket.priority_reason = command.priority, command.reason
+                for row in await self._open_blocking_rows(ticket.id):
+                    row.priority = command.priority
+                    row.due_at = sla_due_at(
+                        command.priority, ticket.created_at, command.response_minutes
+                    )
+                    row.updated_at = self.now
             case LinkCase():
                 await self._link(command)
             case Flag():
                 self.result.flags.append(command)
-                if command.ticket_id is not None:
-                    self._event(
-                        command.ticket_id,
-                        TicketEventKind.check_flag,
-                        command.message,
-                        data={"code": command.code},
-                    )
+                self._event(
+                    command.ticket_id,
+                    TicketEventKind.check_flag,
+                    command.message,
+                    data={"code": command.code},
+                )
 
     async def _create(self, c: CreateCase) -> None:
         resolved = c.status in CLOSED_STATUSES
@@ -405,14 +452,33 @@ class _Run:
 
     async def _reopen(self, c: Reopen) -> None:
         ticket = await self._ticket(c.ticket_id)
-        row = await self.db.get(TaskRow, c.task_id)
-        if row is None or row.ticket_id != ticket.id:
-            raise LookupError(f"task {c.task_id} not on ticket {ticket.id}")
-        row.status, row.closed_at, row.updated_at = TaskStatus.in_progress, None, self.now
+        task_id = None
+        if c.task_id is not None:
+            row = await self.db.get(TaskRow, c.task_id)
+            if row is None or row.ticket_id != ticket.id:
+                raise LookupError(f"task {c.task_id} not on ticket {ticket.id}")
+            row.status, row.closed_at, row.updated_at = TaskStatus.in_progress, None, self.now
+            task_id = row.id
         if ticket.status in CLOSED_STATUSES or ticket.status is TicketStatus.close_proposed:
             ticket.status, ticket.closed_at = TicketStatus.open, None
+        # The fix must be confirmed again, and the guest told again, after the problem came back.
+        cleared = [
+            fact
+            for fact, at in (
+                ("fix_confirmed", ticket.fix_confirmed_at),
+                ("guest_informed", ticket.guest_informed_at),
+            )
+            if at is not None
+        ]
         ticket.fix_confirmed_at = None
-        self._event(ticket.id, TicketEventKind.reopened, c.reason, task_id=row.id)
+        ticket.guest_informed_at = None
+        self._event(
+            ticket.id,
+            TicketEventKind.reopened,
+            c.reason,
+            task_id=task_id,
+            data={"cleared": cleared},
+        )
         await self._recompute_status(ticket)
 
     async def _set_facts(self, c: SetFacts) -> None:
@@ -428,26 +494,44 @@ class _Run:
         ticket = await self._ticket(c.ticket_id)
         if not (ticket.resolution_note or "").strip():
             ticket.resolution_note = c.note
+        case = await self._case(ticket)
         if c.outcome == "resolve":
-            # The agent resolved a low-priority case alone: it told the guest, so that task is done.
-            for row in (
-                await self.db.execute(select(TaskRow).where(TaskRow.ticket_id == ticket.id))
-            ).scalars():
-                if row.kind is TaskKind.guest_contact and row.status not in FINISHED_TASK_STATUSES:
-                    row.status, row.closed_at, row.updated_at = TaskStatus.done, self.now, self.now
-        blockers = closure_blockers(await self._case(ticket))
-        if c.outcome == "resolve" and not blockers:
-            ticket.status, ticket.closed_at = TicketStatus.resolved_by_agent, self.now
-            self._event(ticket.id, TicketEventKind.closed, c.note, data={"by": "agent"})
-        else:
-            # Never a silent close: a person confirms, and the blockers are on the record.
-            ticket.status = TicketStatus.close_proposed
-            self._event(
-                ticket.id,
-                TicketEventKind.close_proposed,
-                c.note,
-                data={"blockers": blockers},
+            # The agent told the guest, so its guest task counts as done. Judge the closure on a
+            # copy; the task rows change only when the case really resolves.
+            told = case.model_copy(
+                update={
+                    "tasks": [
+                        t.model_copy(update={"status": TaskStatus.done, "closed_at": self.now})
+                        if t.kind is TaskKind.guest_contact and t.is_open
+                        else t
+                        for t in case.tasks
+                    ]
+                }
             )
+            if not closure_blockers(told):
+                for row in (
+                    await self.db.execute(select(TaskRow).where(TaskRow.ticket_id == ticket.id))
+                ).scalars():
+                    if (
+                        row.kind is TaskKind.guest_contact
+                        and row.status not in FINISHED_TASK_STATUSES
+                    ):
+                        row.status, row.closed_at, row.updated_at = (
+                            TaskStatus.done,
+                            self.now,
+                            self.now,
+                        )
+                ticket.status, ticket.closed_at = TicketStatus.resolved_by_agent, self.now
+                self._event(ticket.id, TicketEventKind.closed, c.note, data={"by": "agent"})
+                return
+        # Never a silent close: a person confirms, and the blockers are on the record.
+        ticket.status = TicketStatus.close_proposed
+        self._event(
+            ticket.id,
+            TicketEventKind.close_proposed,
+            c.note,
+            data={"blockers": closure_blockers(case)},
+        )
 
     async def _link(self, c: LinkCase) -> None:
         parent_id = self._new_ticket_id if c.parent == "new" else c.parent

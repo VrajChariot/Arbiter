@@ -20,7 +20,7 @@ export function RequireGuest() {
     )
   }
   if (isUnauthorized(error)) return <InvalidLinkCard />
-  if (error || !me) {
+  if (!me) {
     const lang = browserLang()
     return (
       <StatusCard title={t(lang, 'error.generic')} role="alert">
@@ -31,7 +31,7 @@ export function RequireGuest() {
     )
   }
   return (
-    <div className="mx-auto flex min-h-dvh max-w-160 flex-col">
+    <div className="mx-auto flex h-dvh max-w-160 flex-col">
       <GuestHeader me={me} />
       <Outlet />
     </div>

@@ -82,6 +82,7 @@ class Case(BaseModel):
     guest_owner_name: str | None = None
     fix_confirmed_at: datetime | None = None
     guest_informed_at: datetime | None = None
+    updated_at: datetime | None = None
     resolution_note: str | None = None
     reservation_ids: list[str] = []
     unit_ids: list[str] = []

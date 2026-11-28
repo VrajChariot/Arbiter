@@ -1,16 +1,12 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from app.adapters.db import ticket_views
-from app.auth.deps import DbDep, require_roles
-from app.domain.auth import Role, StaffMe
+from app.auth.deps import DbDep, StaffRead
 from app.domain.ticket_views import TicketDetail, TicketSummary
 
 router = APIRouter(prefix="/api", tags=["tickets"])
-
-StaffRead = Annotated[StaffMe, Depends(require_roles(Role.specialist, Role.manager))]
 
 
 @router.get("/tickets", operation_id="listTickets")

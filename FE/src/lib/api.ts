@@ -27,6 +27,8 @@ export function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }
 
+/** Server text is shown only for client errors other than 401; 401 and 5xx always get the caller's generic message. */
 export function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError && error.message ? error.message : fallback
+  const showable = error instanceof ApiError && error.status !== 401 && error.status < 500
+  return showable && error.message ? error.message : fallback
 }

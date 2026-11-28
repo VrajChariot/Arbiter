@@ -1,7 +1,6 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import datetime
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.db.models import (
     Guest,
     Reservation,
-    TaskRow,
     Ticket,
     TicketEventRow,
     TicketReservation,
@@ -17,7 +15,7 @@ from app.adapters.db.models import (
     Unit,
 )
 from app.adapters.db.ticket_store import PostgresTicketStore
-from app.domain.enums import FINISHED_TASK_STATUSES, TicketEventKind
+from app.domain.enums import TicketEventKind
 from app.domain.playbook import Playbook
 from app.domain.tasks import Case, owner_line
 from app.domain.ticket_views import (
@@ -59,23 +57,20 @@ async def _names(
     return units, guests
 
 
-def _with_guest_owner(case: Case, guests: list[str]) -> Case:
-    return case.model_copy(update={"guest_owner_name": guests[0] if guests else None})
-
-
 def _counts(case: Case) -> TaskCounts:
-    done = sum(1 for t in case.tasks if t.status in FINISHED_TASK_STATUSES)
+    done = sum(1 for t in case.tasks if not t.is_open)
     return TaskCounts(open=len(case.tasks) - done, done=done)
 
 
 def _summary(
     case: Case,
     *,
-    updated_at: datetime,
     units: list[str],
     guests: list[str],
     team_names: dict[str, str],
 ) -> TicketSummary:
+    if case.updated_at is None:
+        raise ValueError(f"case {case.number} was loaded without updated_at")
     return TicketSummary(
         id=str(case.id),
         number=case.number,
@@ -83,26 +78,22 @@ def _summary(
         status=case.status,
         priority=case.priority,
         team=case.team,
-        owner_line=owner_line(_with_guest_owner(case, guests), team_names),
+        owner_line=owner_line(case, team_names),
         unit_names=units,
         guest_names=guests,
         task_counts=_counts(case),
-        updated_at=updated_at,
+        updated_at=case.updated_at,
     )
 
 
 async def list_tickets(db: AsyncSession, playbook: Playbook) -> list[TicketSummary]:
-    store = PostgresTicketStore(db)
-    cases = await store.list_cases()
-    ids = [c.id for c in cases]
-    rows = await db.execute(sa.select(Ticket.id, Ticket.updated_at).where(Ticket.id.in_(ids)))
-    updated: dict[uuid.UUID, datetime] = {row.id: row.updated_at for row in rows}
-    units, guests = await _names(db, ids)
+    """Every open case and the most recent closed ones (the store decides the cap)."""
+    cases = await PostgresTicketStore(db).list_cases()
+    units, guests = await _names(db, [c.id for c in cases])
     team_names = {t.id: t.name for t in playbook.teams}
     return [
         _summary(
             c,
-            updated_at=updated[c.id],
             units=units[c.id],
             guests=guests[c.id],
             team_names=team_names,
@@ -114,8 +105,7 @@ async def list_tickets(db: AsyncSession, playbook: Playbook) -> list[TicketSumma
 async def get_ticket(
     db: AsyncSession, ticket_id: uuid.UUID, playbook: Playbook
 ) -> TicketDetail | None:
-    store = PostgresTicketStore(db)
-    case = await store.get_case(ticket_id)
+    case = await PostgresTicketStore(db).get_case(ticket_id)
     if case is None:
         return None
     ticket = await db.get(Ticket, ticket_id)
@@ -125,20 +115,9 @@ async def get_ticket(
     team_names = {t.id: t.name for t in playbook.teams}
     summary = _summary(
         case,
-        updated_at=ticket.updated_at,
         units=units[ticket_id],
         guests=guests[ticket_id],
         team_names=team_names,
-    )
-
-    task_rows = (
-        (
-            await db.execute(
-                sa.select(TaskRow).where(TaskRow.ticket_id == ticket_id).order_by(TaskRow.seq)
-            )
-        )
-        .scalars()
-        .all()
     )
     tasks = [
         TaskView(
@@ -153,7 +132,7 @@ async def get_ticket(
             waiting_on=t.waiting_on,
             blocks_closure=t.blocks_closure,
         )
-        for t in task_rows
+        for t in case.tasks
     ]
 
     event_rows = (
@@ -161,7 +140,7 @@ async def get_ticket(
             await db.execute(
                 sa.select(TicketEventRow)
                 .where(TicketEventRow.ticket_id == ticket_id)
-                .order_by(TicketEventRow.at, TicketEventRow.id)
+                .order_by(TicketEventRow.seq)
             )
         )
         .scalars()
@@ -194,4 +173,3 @@ def _llm_usage(events: Sequence[TicketEventRow]) -> LlmUsage:
         output_tokens=sum(int(t.get("output_tokens") or 0) for t in turns),
         latency_ms_total=sum(int(t.get("latency_ms") or 0) for t in turns),
     )
-

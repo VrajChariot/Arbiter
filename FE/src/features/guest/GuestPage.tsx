@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { guestConversation, sendGuestMessage } from '@/client/sdk.gen'
@@ -18,6 +18,7 @@ const SLOW_MS = 8000
 const guestConversationKey = ['guest', 'conversation'] as const
 
 export function GuestPage() {
+  const queryClient = useQueryClient()
   const conversation = useQuery({
     queryKey: guestConversationKey,
     queryFn: async () => (await guestConversation({ throwOnError: true })).data,
@@ -43,6 +44,7 @@ export function GuestPage() {
       )
     },
     () => setRevoked(true),
+    () => void queryClient.invalidateQueries({ queryKey: guestConversationKey }),
   )
 
   useEffect(() => {
@@ -61,7 +63,11 @@ export function GuestPage() {
       setLocal((prev) =>
         mergeMessages(prev.filter((i) => i.id !== id), res.reply ? [res.message, res.reply] : [res.message]),
       )
-    } catch {
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        setRevoked(true)
+        return
+      }
       setLocal((prev) => prev.map((i) => (i.id === id ? { ...i, local: 'failed' } : i)))
     } finally {
       setInFlight((n) => n - 1)
@@ -73,7 +79,7 @@ export function GuestPage() {
 
   if (revoked || isUnauthorized(conversation.error)) return <InvalidLinkCard />
 
-  if (conversation.isError) {
+  if (!data && conversation.isError) {
     const lang = browserLang()
     return (
       <div className="flex flex-1 flex-col items-start gap-4 p-6">
@@ -107,7 +113,7 @@ export function GuestPage() {
     }),
     at: new Date(conversation.dataUpdatedAt).toISOString(),
   }
-  const shown = items.length > 0 ? items : [greeting]
+  const shown = [greeting, ...items]
   const pendingTexts = local.filter((i) => i.local === 'sending').map((i) => i.text)
 
   return (
