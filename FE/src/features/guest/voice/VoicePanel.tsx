@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { MessageSquare, Phone, PhoneOff } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { t, type Lang, type StringKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { ChatItem } from '../messages'
@@ -17,6 +17,10 @@ const phaseKey: Record<DisplayPhase, StringKey> = {
   onHold: 'voice.phase.onHold',
 }
 
+/** Turns shown on the call screen; older ones are already in the chat log. */
+const VISIBLE_TURNS = 6
+const AMP_FRAMES = 3
+
 type Props = {
   lang: Lang
   /** The conversation log; agent and team-member messages that arrive during a call are spoken. */
@@ -28,8 +32,65 @@ type Props = {
   onSwitchToChat: () => void
 }
 
+function clock(seconds: number): string {
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function Blob({ phase, amp }: { phase: DisplayPhase; amp: number }) {
+  return (
+    <div
+      aria-hidden="true"
+      data-phase={phase}
+      className="call-blob size-56 shrink-0 sm:size-64"
+      style={{ '--amp': amp.toFixed(3) } as React.CSSProperties}
+    >
+      <div className="call-blob-halo bg-[radial-gradient(circle,#8fb4e8_0%,#ddf299_45%,transparent_70%)]" />
+      <div className="call-blob-core">
+        <div className="call-blob-part bg-[radial-gradient(circle_at_28%_28%,#ddf299_0%,#ddf299_30%,#ddf29900_62%)]" />
+        <div className="call-blob-part bg-[radial-gradient(circle_at_74%_30%,#8fb4e8_0%,#8fb4e8_28%,#8fb4e800_60%)]" />
+        <div className="call-blob-part bg-[radial-gradient(circle_at_50%_80%,#e9a893_0%,#e9a893_26%,#e9a89300_58%)]" />
+      </div>
+    </div>
+  )
+}
+
+function RoundButton({
+  label,
+  onClick,
+  tone,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  tone: 'end' | 'quiet'
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex w-24 flex-col items-center gap-2">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        className={cn(
+          'flex size-16 items-center justify-center rounded-full transition-transform active:scale-95',
+          tone === 'end' && 'bg-destructive text-destructive-foreground',
+          tone === 'quiet' && 'bg-background-button-secondary text-text-default',
+        )}
+      >
+        {children}
+      </button>
+      <span className="t-sans-12 text-muted-foreground">{label}</span>
+    </div>
+  )
+}
+
 export function VoicePanel({ lang, items, humanOwned, onSend, onSwitchToChat }: Props) {
   const seen = useRef<Set<string> | null>(null)
+  const logRef = useRef<HTMLDivElement>(null)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const [elapsed, setElapsed] = useState(0)
 
   const call = useVoiceCall({
     lang,
@@ -56,51 +117,120 @@ export function VoicePanel({ lang, items, humanOwned, onSend, onSwitchToChat }: 
     }
   }, [items, active, speak])
 
-  const phase: DisplayPhase = onHold ? 'onHold' : call.phase
-  return (
-    <section aria-label={t(lang, 'voice.title')} className="flex min-h-0 flex-1 flex-col items-center gap-6 p-6">
-      <p aria-live="polite" className="t-mono-12uc text-muted-foreground">
-        {t(lang, phaseKey[phase])}
-      </p>
-      {onHold && <p className="t-sans-14 text-center">{t(lang, 'voice.onHoldText')}</p>}
+  // The call clock and the transcript window both restart with each call.
+  useEffect(() => {
+    if (!active || startedAt === null) return
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000)
+    return () => clearInterval(timer)
+  }, [active, startedAt])
 
-      <div role="img" aria-label={t(lang, 'voice.level')} className="flex h-16 items-end gap-1">
-        {Array.from({ length: 24 }, (_, i) => {
-          const level = onHold ? 0 : (call.levels[call.levels.length - 24 + i] ?? 0)
+  const startCall = () => {
+    setStartedAt(Date.now())
+    setElapsed(0)
+    void call.start()
+  }
+
+  const turns =
+    !active || startedAt === null
+      ? []
+      : items.filter((i) => (i.role !== 'system') && Date.parse(i.at) >= startedAt - 2000).slice(-VISIBLE_TURNS)
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })
+  }, [turns.length, call.transcript])
+
+  const phase: DisplayPhase = onHold ? 'onHold' : call.phase
+  const recent = call.levels.slice(-AMP_FRAMES)
+  const amp = phase === 'listening' && recent.length ? Math.min(1, (recent.reduce((a, b) => a + b, 0) / recent.length) * 2.2) : 0
+
+  if (!active) {
+    return (
+      <section
+        aria-label={t(lang, 'voice.title')}
+        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-4 pb-10 text-center"
+      >
+        <Blob phase="idle" amp={0} />
+        <div className="flex flex-col items-center gap-1">
+          <p className="t-display-20">Arbiter</p>
+          <p aria-live="polite" className="t-sans-14 text-muted-foreground">
+            {t(lang, phaseKey[phase])}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={startCall}
+          className="flex min-h-14 w-full max-w-72 items-center justify-center gap-3 rounded-full bg-background-highlight px-8 t-display-18 text-text-static-dark transition-transform active:scale-95"
+        >
+          <Phone className="size-6" aria-hidden="true" />
+          {t(lang, 'voice.start')}
+        </button>
+        <button type="button" onClick={onSwitchToChat} className="t-sans-14 text-muted-foreground underline underline-offset-2">
+          {t(lang, 'voice.switchToChat')}
+        </button>
+      </section>
+    )
+  }
+
+  return (
+    <section
+      aria-label={t(lang, 'voice.title')}
+      className="relative flex min-h-0 flex-1 flex-col items-center overflow-hidden px-4 pb-6 pt-6"
+    >
+      <header className="flex flex-col items-center gap-1 text-center">
+        <p className="t-display-20">Arbiter</p>
+        <p aria-live="polite" className="t-mono-12uc mt-1 text-muted-foreground">
+          {phase !== 'connecting' ? `${clock(elapsed)} ${t(lang, phaseKey[phase])}` : t(lang, phaseKey[phase])}
+        </p>
+      </header>
+
+      <div className="flex shrink-0 items-center justify-center py-6">
+        <Blob phase={phase} amp={amp} />
+      </div>
+
+      <div
+        ref={logRef}
+        role="log"
+        aria-label={t(lang, 'voice.transcript')}
+        aria-live="off"
+        className="flex min-h-0 w-full flex-1 flex-col gap-3 overflow-y-auto pb-2 [mask-image:linear-gradient(to_bottom,transparent,black_28%)] [scrollbar-width:none]"
+      >
+        <div className="flex-1" />
+        {onHold && <p className="t-sans-14 text-center text-muted-foreground">{t(lang, 'voice.onHoldText')}</p>}
+        {turns.map((turn) => {
+          const tone =
+            turn.role === 'guest'
+              ? 'self-end rounded-br-md bg-background-secondary text-text-default'
+              : turn.role === 'agent'
+                ? 'self-start rounded-bl-md bg-background-inverse text-text-inverse'
+                : 'self-start rounded-bl-md bg-background-highlight text-text-static-dark'
           return (
-            <span
-              key={i}
-              className={cn('w-1 rounded-sm bg-foreground transition-[height] duration-75', !active && 'opacity-30')}
-              style={{ height: `${Math.max(6, Math.round(level * 100))}%` }}
-            />
+            <p
+              key={turn.id}
+              className={cn('max-w-[75%] rounded-card px-4 py-3 t-sans-14 break-words [overflow-wrap:anywhere]', tone)}
+            >
+              {turn.text}
+            </p>
           )
         })}
+        {call.transcript && (
+          <p className="max-w-[75%] self-end rounded-card rounded-br-md bg-background-secondary px-4 py-3 t-sans-14 text-muted-foreground">
+            {call.transcript}
+          </p>
+        )}
       </div>
-
-      <div className="flex min-h-12 w-full max-w-160 flex-col items-center gap-1 text-center">
-        <span className="t-mono-12uc text-muted-foreground">{t(lang, 'voice.transcript')}</span>
-        <p className="t-sans-14 min-h-6">{call.transcript}</p>
-      </div>
-
-      {active ? (
-        <Button variant="secondary" onClick={call.endCall}>
-          {t(lang, 'voice.end')}
-        </Button>
-      ) : (
-        <Button variant="primary" onClick={() => void call.start()}>
-          {t(lang, 'voice.start')}
-        </Button>
-      )}
-
-      <button type="button" onClick={onSwitchToChat} className="t-sans-12 underline underline-offset-2">
-        {t(lang, 'voice.switchToChat')}
-      </button>
 
       {devMode && call.latencyMs !== null && (
-        <p className="t-mono-12uc text-muted-foreground">
-          {t(lang, 'voice.latency', { ms: String(call.latencyMs) })}
-        </p>
+        <p className="t-mono-12uc mt-2 text-muted-foreground">{t(lang, 'voice.latency', { ms: String(call.latencyMs) })}</p>
       )}
+
+      <div className="mt-4 flex items-start justify-center gap-6">
+        <RoundButton label={t(lang, 'voice.switchToChat')} tone="quiet" onClick={onSwitchToChat}>
+          <MessageSquare className="size-7" aria-hidden="true" />
+        </RoundButton>
+        <RoundButton label={t(lang, 'voice.end')} tone="end" onClick={call.endCall}>
+          <PhoneOff className="size-7" aria-hidden="true" />
+        </RoundButton>
+      </div>
     </section>
   )
 }
