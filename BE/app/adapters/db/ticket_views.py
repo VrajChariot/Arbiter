@@ -201,6 +201,22 @@ async def get_ticket(
         issues=issues[ticket_id],
         now=now,
     )
+    event_rows = (
+        (
+            await db.execute(
+                sa.select(TicketEventRow)
+                .where(TicketEventRow.ticket_id == ticket_id)
+                .order_by(TicketEventRow.seq)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    last_notes: dict[uuid.UUID, str] = {}
+    for e in event_rows:  # seq order: the newest note per task wins
+        note = (e.data or {}).get("note")
+        if e.task_id is not None and isinstance(note, str) and note:
+            last_notes[e.task_id] = note
     tasks = [
         TaskView(
             id=str(t.id),
@@ -213,21 +229,10 @@ async def get_ticket(
             due_at=t.due_at,
             waiting_on=t.waiting_on,
             blocks_closure=t.blocks_closure,
+            last_note=last_notes.get(t.id),
         )
         for t in case.tasks
     ]
-
-    event_rows = (
-        (
-            await db.execute(
-                sa.select(TicketEventRow)
-                .where(TicketEventRow.ticket_id == ticket_id)
-                .order_by(TicketEventRow.seq)
-            )
-        )
-        .scalars()
-        .all()
-    )
     events = [
         EventView(at=e.at, kind=e.kind, actor=e.actor, cause=e.cause, data=e.data or {})
         for e in event_rows

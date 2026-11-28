@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { voiceToken } from '@/client/sdk.gen'
 import type { Lang } from '@/lib/i18n'
-import { newLocalId } from '../messages'
 import { base64ToFloat32, frameLevel, int16ToBase64 } from './pcm'
 
 const ASR_URL = 'wss://api.gradium.ai/api/speech/asr'
@@ -61,6 +60,7 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
   const asrReadyRef = useRef(false)
   const transcriptRef = useRef('')
   const flushingRef = useRef(false)
+  const flushIdRef = useRef(0) // Gradium requires an integer flush_id
   const flushedAtRef = useRef<number | null>(null)
   const gateRef = useRef(false)
   const gateTimerRef = useRef<number | undefined>(undefined)
@@ -260,7 +260,8 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
         const inactivity = msg.vad?.[2]?.inactivity_prob
         if (typeof inactivity === 'number' && inactivity > END_OF_TURN_INACTIVITY && transcriptRef.current.trim() && !flushingRef.current) {
           flushingRef.current = true
-          ws.send(JSON.stringify({ type: 'flush', flush_id: newLocalId() }))
+          flushIdRef.current += 1
+          ws.send(JSON.stringify({ type: 'flush', flush_id: flushIdRef.current }))
         }
       } else if (msg.type === 'flushed') {
         finishTurn()

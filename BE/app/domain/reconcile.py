@@ -66,6 +66,7 @@ class UpdateTask(BaseModel):
     status: TaskStatus | None = None
     waiting_on: str | None = None
     due_at: datetime | None = None
+    assignee_user_id: uuid.UUID | None = None
     note: str = ""
     cause: str
 

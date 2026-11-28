@@ -6,11 +6,12 @@ import { proposeHoldRelease, releaseUnitHold } from '@/client/sdk.gen'
 import type { TicketDetail } from '@/client/types.gen'
 import { useMe } from '@/features/auth/useMe'
 import { t, type Lang } from '@/lib/i18n'
-import { exactTime, humanize } from './format'
+import { exactTime } from './format'
 import { ticketKeys } from './queries'
 
 type Hold = TicketDetail['unit_holds'][number]
 
+/** Active unit holds of one case, in plain words. Only property management or a manager may release. */
 export function UnitHolds({ holds, lang }: { holds: Hold[]; lang: Lang }) {
   const me = useMe().data
   const queryClient = useQueryClient()
@@ -37,57 +38,60 @@ export function UnitHolds({ holds, lang }: { holds: Hold[]; lang: Lang }) {
   const canRelease = me?.role === 'manager' || me?.team === 'property_management'
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {holds.map((h) => (
-        <div key={h.id} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium">{h.reason}</span>
-            <div className="flex flex-wrap gap-1.5">
-              <Chip tone="neutral">{humanize(h.kind)}</Chip>
-              {h.status === 'release_proposed' && (
-                <Chip tone="warn">{t(lang, 'board.holdProposed')}</Chip>
+        <div key={h.id} className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <p className="t-sans-14 font-medium text-foreground">{h.reason}</p>
+            <p className="t-sans-12 text-foreground/70">
+              {t(lang, 'case.holdSince', { when: exactTime(h.placed_at, lang) })}
+            </p>
+            {h.status === 'release_proposed' && (
+              <Chip tone="warn" className="self-start">
+                {t(lang, 'board.holdProposed')}
+              </Chip>
+            )}
+          </div>
+          {canRelease ? (
+            <div className="flex flex-col gap-2">
+              <label className="t-sans-12 text-foreground/70" htmlFor={`hold-note-${h.id}`}>
+                {t(lang, 'board.holdNote')}
+              </label>
+              <textarea
+                id={`hold-note-${h.id}`}
+                rows={2}
+                value={notes[h.id] ?? ''}
+                onChange={(e) => setNotes((prev) => ({ ...prev, [h.id]: e.target.value }))}
+                className="t-sans-14 rounded-md border border-border bg-background p-2 text-foreground"
+              />
+              <Button
+                type="button"
+                className="self-start"
+                disabled={!(notes[h.id] ?? '').trim() || release.isPending}
+                onClick={() => release.mutate(h.id)}
+              >
+                {t(lang, 'board.holdRelease')}
+              </Button>
+              {release.isError && (
+                <p role="alert" className="t-sans-12">
+                  {t(lang, 'board.holdBlocked')}
+                </p>
               )}
             </div>
-          </div>
-          {h.status === 'released' && h.released_at && (
-            <p className="t-sans-12 text-foreground/70">
-              {t(lang, 'board.holdReleasedAt', { when: exactTime(h.released_at, lang) })}
-            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="t-sans-12 text-foreground/70">{t(lang, 'board.holdNotAllowed')}</p>
+              <Button
+                type="button"
+                variant="secondary"
+                className="self-start"
+                disabled={h.status === 'release_proposed' || propose.isPending}
+                onClick={() => propose.mutate(h.id)}
+              >
+                {t(lang, 'board.holdPropose')}
+              </Button>
+            </div>
           )}
-          {h.status !== 'released' &&
-            (canRelease ? (
-              <div className="flex flex-col gap-2">
-                <label className="t-sans-12 text-foreground/70" htmlFor={`hold-note-${h.id}`}>
-                  {t(lang, 'board.holdNote')}
-                </label>
-                <textarea
-                  id={`hold-note-${h.id}`}
-                  rows={2}
-                  value={notes[h.id] ?? ''}
-                  onChange={(e) => setNotes((prev) => ({ ...prev, [h.id]: e.target.value }))}
-                  className="t-sans-14 rounded-md border border-border bg-background p-2 text-foreground"
-                />
-                <Button
-                  type="button"
-                  disabled={!(notes[h.id] ?? '').trim() || release.isPending}
-                  onClick={() => release.mutate(h.id)}
-                >
-                  {t(lang, 'board.holdRelease')}
-                </Button>
-                {release.isError && <p role="alert" className="t-sans-12">{t(lang, 'board.holdBlocked')}</p>}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <p className="t-sans-12 text-foreground/70">{t(lang, 'board.holdNotAllowed')}</p>
-                <Button
-                  type="button"
-                  disabled={h.status === 'release_proposed' || propose.isPending}
-                  onClick={() => propose.mutate(h.id)}
-                >
-                  {t(lang, 'board.holdPropose')}
-                </Button>
-              </div>
-            ))}
         </div>
       ))}
     </div>

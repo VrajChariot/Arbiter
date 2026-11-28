@@ -106,47 +106,48 @@ export function BoardPage() {
   return (
     <>
       <div inert={ticketId ? true : undefined} className="flex flex-col gap-6">
-        <header className="flex flex-wrap items-baseline justify-between gap-4">
-          <h1 className="t-display-32">{t(LANG, 'board.title')}</h1>
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex items-baseline gap-3">
+            <h1 className="t-display-32">{t(LANG, 'board.title')}</h1>
+            {tickets.data && tickets.data.length > 0 && (
+              <span className="t-sans-14 text-foreground/70">{tickets.data.length}</span>
+            )}
+          </div>
           {tickets.data && tickets.data.length > 0 && (
-            <span className="t-sans-14 text-foreground/70">{tickets.data.length}</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="t-sans-14 flex items-center gap-2">
+                <span className="text-foreground/70">{t(LANG, 'board.filter.team')}</span>
+                <select
+                  value={team}
+                  onChange={(e) => setTeam(e.target.value)}
+                  className="t-sans-14 rounded-card border border-border bg-background p-2 text-foreground"
+                >
+                  <option value="">{t(LANG, 'board.filter.all')}</option>
+                  {teams.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="t-sans-14 flex items-center gap-2">
+                <span className="text-foreground/70">{t(LANG, 'board.filter.assignee')}</span>
+                <select
+                  value={assignee}
+                  onChange={(e) => setAssignee(e.target.value)}
+                  className="t-sans-14 rounded-card border border-border bg-background p-2 text-foreground"
+                >
+                  <option value="">{t(LANG, 'board.filter.all')}</option>
+                  {(staff.data ?? []).map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
         </header>
-
-        {tickets.data && tickets.data.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="t-sans-14 flex items-center gap-2">
-              <span className="text-foreground/70">{t(LANG, 'board.filter.team')}</span>
-              <select
-                value={team}
-                onChange={(e) => setTeam(e.target.value)}
-                className="t-sans-14 rounded-card border border-border bg-background p-2 text-foreground"
-              >
-                <option value="">{t(LANG, 'board.filter.all')}</option>
-                {teams.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="t-sans-14 flex items-center gap-2">
-              <span className="text-foreground/70">{t(LANG, 'board.filter.assignee')}</span>
-              <select
-                value={assignee}
-                onChange={(e) => setAssignee(e.target.value)}
-                className="t-sans-14 rounded-card border border-border bg-background p-2 text-foreground"
-              >
-                <option value="">{t(LANG, 'board.filter.all')}</option>
-                {(staff.data ?? []).map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
 
         {dropError && (
           <p role="alert" className="t-sans-14 rounded-card border border-border bg-card p-3">
@@ -232,12 +233,12 @@ function Column({
         isOver && DROP_TARGET[columnKey] && 'bg-card ring-2 ring-ring',
       )}
     >
-      <h2 id={`col-${columnKey}`} className="t-sans-12uc flex items-center justify-between text-foreground/70">
+      <h2 id={`col-${columnKey}`} className="t-sans-12uc sticky top-0 z-10 flex items-center justify-between bg-background py-2 text-foreground/70">
         <span>{t(LANG, `board.column.${columnKey}`)}</span>
         <span>{count}</span>
       </h2>
       {tickets.length === 0 ? (
-        <p className="t-sans-14 rounded-card border border-dashed border-border p-4 text-foreground/70">
+        <p className="t-sans-14 text-foreground/70">
           {t(LANG, `board.column.empty.${columnKey}`)}
         </p>
       ) : (

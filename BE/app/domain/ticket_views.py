@@ -57,6 +57,7 @@ class TaskView(BaseModel):
     due_at: datetime | None
     waiting_on: str | None
     blocks_closure: bool
+    last_note: str | None = None  # newest note a person or the technician left on this task
 
 
 class EventView(BaseModel):

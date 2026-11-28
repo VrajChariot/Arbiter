@@ -26,3 +26,15 @@ export function humanize(value: string): string {
   const spaced = value.replace(/_/g, ' ').trim()
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
+
+/** "Sat 12:00" within a week of now, else "12 Dec, 12:00". For due times next to a task. */
+export function dueTime(iso: string, lang: Lang): string {
+  const date = new Date(iso)
+  const near = Math.abs(date.getTime() - Date.now()) < 6 * DAY
+  return new Intl.DateTimeFormat(
+    lang === 'de' ? 'de-DE' : 'en-GB',
+    near
+      ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
+      : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' },
+  ).format(date)
+}

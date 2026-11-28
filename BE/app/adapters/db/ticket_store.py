@@ -464,6 +464,12 @@ class _Run:
         if c.due_at is not None:
             row.due_at = c.due_at
             data["due_at"] = c.due_at.isoformat()
+        if c.assignee_user_id is not None:
+            user = await self.db.get(User, c.assignee_user_id)
+            if user is None:
+                raise LookupError(f"user {c.assignee_user_id} not found")
+            row.assignee_user_id, row.assignee_name, row.assignee_ref = user.id, user.name, None
+            data["assignee"] = user.name
         if c.note:
             data["note"] = c.note
             if c.status is TaskStatus.done:

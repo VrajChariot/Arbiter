@@ -1,15 +1,17 @@
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db import ticket_views
-from app.adapters.db.models import Ticket
+from app.adapters.db.models import Ticket, User
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.auth.deps import DbDep, StaffRead
-from app.domain.enums import EventActor, Priority, TicketStatus
-from app.domain.reconcile import SetPriority
+from app.domain.auth import Role
+from app.domain.enums import CLOSED_STATUSES, EventActor, Priority, TaskStatus, TicketStatus
+from app.domain.reconcile import Reopen, SetPriority, UpdateTask
 from app.domain.tasks import lead_task
 from app.domain.ticket_views import TicketDetail, TicketSummary
 from app.use_cases.field import (
@@ -55,6 +57,13 @@ class TicketPatchIn(BaseModel):
     priority: Priority | None = None
     priority_reason: str | None = None
     resolution_note: str | None = None
+
+
+class TaskPatchIn(BaseModel):
+    status: TaskStatus | None = None
+    note: str | None = None
+    assignee_user_id: uuid.UUID | None = None
+    due_at: datetime | None = None
 
 
 class ConfirmCloseIn(BaseModel):
@@ -205,4 +214,73 @@ async def simulate_field_reply(
     except TicketConflict as exc:
         raise _conflict(exc) from exc
     await _finish(request, db, ticket_id, result.outcome.deliveries, result.outcome)
+    return await _detail_or_404(db, request, ticket_id)
+
+
+@router.patch("/tickets/{ticket_id}/tasks/{task_id}", operation_id="updateTask")
+async def update_task(
+    ticket_id: uuid.UUID,
+    task_id: uuid.UUID,
+    body: TaskPatchIn,
+    request: Request,
+    me: StaffRead,
+    db: DbDep,
+) -> TicketDetail:
+    """A person edits a task: note, assignee, due time, done or reopened."""
+    now = request.app.state.clock.now()
+    store = PostgresTicketStore(db)
+    case = await store.get_case(ticket_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    task = next((t for t in case.tasks if t.id == task_id), None)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if case.status in CLOSED_STATUSES:
+        raise HTTPException(status_code=409, detail="This case is closed")
+    note = (body.note or "").strip()
+    if body.status is None and not note and body.assignee_user_id is None and body.due_at is None:
+        raise HTTPException(status_code=422, detail="Nothing to change")
+    if body.assignee_user_id is not None:
+        user = await db.get(User, body.assignee_user_id)
+        if user is None or user.role is not Role.field:
+            raise HTTPException(status_code=422, detail="The assignee must be a field user")
+        if user.team != task.team:
+            raise HTTPException(status_code=422, detail="The assignee is not on the task's team")
+
+    reopening = not task.is_open and body.status in (
+        TaskStatus.todo,
+        TaskStatus.in_progress,
+        TaskStatus.waiting,
+    )
+    commands: list = []
+    if reopening:
+        commands.append(
+            Reopen(ticket_id=ticket_id, task_id=task_id, reason=f"{me.name} reopened the task")
+        )
+    status = None if reopening else body.status
+    if status is not None or note or body.assignee_user_id is not None or body.due_at is not None:
+        if note:
+            cause = note
+        elif status is TaskStatus.done:
+            cause = f"{me.name} marked the task done"
+        else:
+            cause = f"{me.name} updated the task"
+        commands.append(
+            UpdateTask(
+                ticket_id=ticket_id,
+                task_id=task_id,
+                status=status,
+                due_at=body.due_at,
+                assignee_user_id=body.assignee_user_id,
+                note=note,
+                cause=cause,
+            )
+        )
+    await store.apply(commands, now, actor=EventActor.human, actor_user_id=me.id)
+    deliveries = []
+    if body.assignee_user_id is not None:
+        deliveries = await request.app.state.notifier.record(
+            db, await assignment_items(db, [task_id]), now=now
+        )
+    await _finish(request, db, ticket_id, deliveries)
     return await _detail_or_404(db, request, ticket_id)
