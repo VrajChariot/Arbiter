@@ -46,7 +46,8 @@ DATA_DIR = "data/arbio"
 PASS = "fix-test-password"
 RSV = "rsv-3eeb36b503f1"
 CASE_TYPE = "no_heating_hot_water"
-PM_EMAIL = "jonas.albrecht@arbio.example"
+PM_EMAIL = "jonas.albrecht@arbio.example"  # simulated: gets the mail, has no login
+MANAGER_EMAIL = "priya.menon@arbio.example"
 NOW = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
 
 
@@ -231,7 +232,7 @@ async def test_guest_turn_on_auto_hold_case_emails_pm_and_blocks_the_unit(
     assert hold.status == HoldStatus.active
     assert hold.unit_id == unit_id
 
-    login = await client.post("/api/auth/login", json={"email": PM_EMAIL, "password": PASS})
+    login = await client.post("/api/auth/login", json={"email": MANAGER_EMAIL, "password": PASS})
     assert login.status_code == 200
     avail = await client.get(
         f"/api/units/{unit_id}/availability",

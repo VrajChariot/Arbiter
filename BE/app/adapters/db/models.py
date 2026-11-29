@@ -8,6 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.domain.auth import Role
 from app.domain.enums import (
+    CallState,
     ConversationOwner,
     CreatedBy,
     EventActor,
@@ -18,7 +19,6 @@ from app.domain.enums import (
     OutboundStatus,
     Priority,
     Scope,
-    SuggestionOutcome,
     TaskKind,
     TaskStatus,
     TicketEventKind,
@@ -296,6 +296,8 @@ class Conversation(Base):
     agent_confidence: Mapped[float | None] = mapped_column(sa.Float)
     guest_frustration: Mapped[float | None] = mapped_column(sa.Float)
     attention_reason: Mapped[str | None] = mapped_column(sa.Text)
+    # A voice turn decided staff must ring before any call existed; the next call starts ringing.
+    ring_pending: Mapped[bool] = mapped_column(sa.Boolean, default=False, server_default=sa.false())
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
@@ -335,18 +337,43 @@ class Message(Base):
     llm_meta: Mapped[dict | None] = mapped_column(JSONB)
 
 
-class Suggestion(Base):
-    """Three reply options drafted for a human owner (plan 6.3). Outcome is set on send."""
+class Call(Base):
+    """A voice call on a ticket thread (plan 7.2 B1). At most one live call per conversation."""
 
-    __tablename__ = "suggestions"
+    __tablename__ = "calls"
+    __table_args__ = (
+        sa.Index(
+            "uq_calls_live_conversation",
+            "conversation_id",
+            unique=True,
+            postgresql_where=sa.text("state <> 'ended'"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
-    conversation_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("conversations.id"))
-    options: Mapped[list] = mapped_column(JSONB)
-    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
-    outcome: Mapped[SuggestionOutcome | None] = mapped_column(_enum(SuggestionOutcome))
-    chosen_text: Mapped[str | None] = mapped_column(sa.Text)
-    outcome_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("conversations.id"), index=True
+    )
+    ticket_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tickets.id"))
+    state: Mapped[CallState] = mapped_column(_enum(CallState), server_default=CallState.agent.value)
+    reason: Mapped[str | None] = mapped_column(sa.Text)
+    emergency: Mapped[bool] = mapped_column(sa.Boolean, server_default=sa.false())
+    ring_stage: Mapped[int] = mapped_column(sa.Integer, server_default="0")
+    declined_user_ids: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
+    guard_blocks: Mapped[int] = mapped_column(sa.Integer, server_default="0")
+    claimed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    started_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    needs_human_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    summary: Mapped[str | None] = mapped_column(sa.Text)
+    outcome: Mapped[str | None] = mapped_column(sa.Text)
+    follow_ups: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
+    summary_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    first_seq: Mapped[int | None] = mapped_column(sa.BigInteger)  # newest message seq at call start
+    last_seq: Mapped[int | None] = mapped_column(sa.BigInteger)  # newest message seq at call end
 
 
 class KnowledgeItem(Base):

@@ -26,7 +26,7 @@ from app.config import get_settings
 from app.domain.auth import Role
 from app.domain.enums import EventActor, TaskStatus, TicketEventKind, TicketStatus
 from app.domain.playbook import Playbook
-from app.domain.reconcile import UpdateTask
+from app.domain.reconcile import Command, UpdateTask
 from app.domain.tasks import Case, Task, lead_task
 from app.ports.classifier import Classifier
 from app.ports.clock import Clock
@@ -95,12 +95,17 @@ def _mail_body(
     return "\n".join(lines)
 
 
-async def assignment_items(db: AsyncSession, task_ids: list[uuid.UUID]) -> list[NotificationIn]:
-    """One mail per assigned task to its assignee, with the signed link (plan 5.3)."""
+async def assignment_items(
+    db: AsyncSession, task_ids: list[uuid.UUID], *, now: datetime
+) -> list[NotificationIn]:
+    """One mail per assigned task to its assignee, with the signed link (plan 5.3).
+
+    A task that is mailed now waits for the assignee's reply, so the ticket shows `waiting`."""
     if not task_ids:
         return []
     base = get_settings().app_base_url.rstrip("/")
     items: list[NotificationIn] = []
+    waiting: list[Command] = []
     for task_id in task_ids:
         task = await db.get(TaskRow, task_id)
         if task is None or task.assignee_user_id is None:
@@ -131,6 +136,18 @@ async def assignment_items(db: AsyncSession, task_ids: list[uuid.UUID]) -> list[
                 recipient_email=user.email,
             )
         )
+        if task.status is TaskStatus.todo:
+            waiting.append(
+                UpdateTask(
+                    ticket_id=ticket.id,
+                    task_id=task.id,
+                    status=TaskStatus.waiting,
+                    waiting_on=f"Reply from {user.name}",
+                    cause=f"Task mailed to {user.name}",
+                )
+            )
+    if waiting:
+        await PostgresTicketStore(db).apply(waiting, now, actor=EventActor.system)
     return items
 
 

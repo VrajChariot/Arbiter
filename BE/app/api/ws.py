@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.domain.auth import Role
 from app.realtime.hub import Hub, Subscription
+from app.realtime.topics import conversation_topic, staff_conversation_topic
 
 router = APIRouter()
 
@@ -68,6 +69,7 @@ async def _listen(
     hub: Hub,
     sub: Subscription,
     may_watch: Callable[[uuid.UUID], Awaitable[bool]] | None,
+    staff: bool,
 ) -> None:
     while True:
         message = await websocket.receive()
@@ -89,12 +91,16 @@ async def _listen(
             conversation_id = uuid.UUID(raw_id)
         except ValueError:
             continue
-        topic = f"conversation:{conversation_id}"
+        topics = [conversation_topic(conversation_id)]
+        if staff:
+            topics.append(staff_conversation_topic(conversation_id))
         if msg.get("type") == "watch":
             if await may_watch(conversation_id):
-                hub.add_topic(sub, topic)
+                for topic in topics:
+                    hub.add_topic(sub, topic)
         elif msg.get("type") == "unwatch":
-            hub.remove_topic(sub, topic)
+            for topic in topics:
+                hub.remove_topic(sub, topic)
 
 
 async def _serve(
@@ -102,13 +108,14 @@ async def _serve(
     topics: set[str],
     may_watch: Callable[[uuid.UUID], Awaitable[bool]] | None,
     still_valid: StillValid,
+    staff: bool,
 ) -> None:
     hub: Hub = websocket.app.state.hub
     sub = hub.subscribe(topics)
     await websocket.accept()
     tasks = [
         asyncio.create_task(_pump(websocket, sub, PING_S)),
-        asyncio.create_task(_listen(websocket, hub, sub, may_watch)),
+        asyncio.create_task(_listen(websocket, hub, sub, may_watch, staff)),
         asyncio.create_task(_revalidate(websocket, still_valid, PING_S)),
     ]
     try:
@@ -181,6 +188,7 @@ async def staff_socket(websocket: WebSocket) -> None:
         {"board", f"user:{me.id}"},
         may_watch=_staff_may_watch(me.id, me.role),
         still_valid=lambda: _staff_close_code(raw),
+        staff=True,
     )
 
 
@@ -199,4 +207,5 @@ async def guest_socket(websocket: WebSocket) -> None:
         set(),
         may_watch=_guest_may_watch(guest.reservation_id),
         still_valid=lambda: _guest_close_code(raw),
+        staff=False,
     )

@@ -7,10 +7,14 @@ const ASR_URL = 'wss://api.gradium.ai/api/speech/asr'
 const TTS_URL = 'wss://api.gradium.ai/api/speech/tts'
 /** Capture and ASR run at 24 kHz; TTS arrives at its own rate and Web Audio resamples it for playback. */
 const SAMPLE_RATE = 24000
+/** The pause after speech must last this long before the turn is sent; shorter pauses are mid-sentence. */
+const END_OF_TURN_HOLD_MS = 900
+/** Peak mic level (see frameLevel) a turn must reach to count as speech; quieter "text" is noise. */
+const MIN_SPEECH_LEVEL = 0.03
 /** VAD inactivity probability above which the guest's turn is considered finished. */
 const END_OF_TURN_INACTIVITY = 0.5
-/** Mic stays muted this long after the last TTS buffer so room echo does not feed back. */
-const TAIL_MS = 300
+/** Mic stays muted this long after the last TTS buffer, plus the device's output latency, so speaker echo does not feed back. */
+const TAIL_MS = 400
 /** If no reply arrives after the guest stops talking, the panel goes back to listening. */
 const THINKING_MS = 30000
 const BARS = 24
@@ -42,6 +46,9 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
   const [transcript, setTranscript] = useState('')
   const [levels, setLevels] = useState<number[]>([])
   const [latencyMs, setLatencyMs] = useState<number | null>(null)
+  const [muted, setMuted] = useState(false)
+  // The mic of the running call (the same track the ASR reads), for the specialist's audio call.
+  const [micStream, setMicStream] = useState<MediaStream | null>(null)
 
   const onTurnRef = useRef(onTurn)
   const onFailureRef = useRef(onFailure)
@@ -69,6 +76,19 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
   const playingRef = useRef<AudioBufferSourceNode[]>([])
   const nextStartRef = useRef(0)
   const pendingSpeechRef = useRef(0)
+  const mutedRef = useRef(false)
+  // Spoken once, when the ASR socket is ready; cleared when taken so a reconnect never repeats it.
+  const greetingRef = useRef<string | null>(null)
+
+  // A disabled track still delivers (silent) frames, so the ASR socket stays alive while muted.
+  const toggleMute = useCallback(() => {
+    const next = !mutedRef.current
+    mutedRef.current = next
+    setMuted(next)
+    streamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = !next
+    })
+  }, [])
 
   const clearThinking = useCallback(() => {
     clearTimeout(thinkTimerRef.current)
@@ -88,6 +108,7 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
     nodesRef.current = []
     streamRef.current?.getTracks().forEach((track) => track.stop())
     streamRef.current = null
+    setMicStream(null)
     for (const source of playingRef.current) {
       source.onended = null
       try {
@@ -105,6 +126,7 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
     gateTimerRef.current = undefined
     clearThinking()
     asrReadyRef.current = false
+    greetingRef.current = null
     transcriptRef.current = ''
     flushingRef.current = false
     flushedAtRef.current = null
@@ -115,6 +137,8 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
     setPhase('idle')
     setTranscript('')
     setLevels([])
+    mutedRef.current = false
+    setMuted(false)
   }, [clearThinking])
 
   const abort = useCallback(
@@ -136,7 +160,7 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
     gateTimerRef.current = setTimeout(() => {
       gateTimerRef.current = undefined
       if (pendingSpeechRef.current === 0 && playingRef.current.length === 0) gateRef.current = false
-    }, TAIL_MS)
+    }, TAIL_MS + (ctxRef.current?.outputLatency ?? 0) * 1000)
     setPhase((prev) => (prev === 'speaking' ? 'listening' : prev))
   }, [])
 
@@ -228,12 +252,19 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
     [abort, clearThinking, settle, streamTts],
   )
 
+  const quietSinceRef = useRef<number | null>(null)
+  const peakLevelRef = useRef(0)
+
   const finishTurn = useCallback(() => {
     flushingRef.current = false
     const text = transcriptRef.current.trim()
+    const peak = peakLevelRef.current
     transcriptRef.current = ''
+    peakLevelRef.current = 0
     setTranscript('')
-    if (!text) return
+    // Noise and recognizer hallucinations on near-silence are not turns: no letters, or the mic
+    // never rose above room level while this was "heard".
+    if (!text || !/\p{L}/u.test(text) || peak < MIN_SPEECH_LEVEL) return
     flushedAtRef.current = performance.now()
     setPhase('thinking')
     clearThinking()
@@ -253,15 +284,27 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
       }
       if (msg.type === 'ready') {
         asrReadyRef.current = true
+        const greeting = greetingRef.current
+        greetingRef.current = null
+        if (greeting) void speak(greeting)
       } else if (msg.type === 'text' && msg.text) {
         transcriptRef.current = joinTranscript(transcriptRef.current, msg.text)
         setTranscript(transcriptRef.current)
+        quietSinceRef.current = null // more words: the pause was mid-sentence
       } else if (msg.type === 'step') {
         const inactivity = msg.vad?.[2]?.inactivity_prob
-        if (typeof inactivity === 'number' && inactivity > END_OF_TURN_INACTIVITY && transcriptRef.current.trim() && !flushingRef.current) {
-          flushingRef.current = true
-          flushIdRef.current += 1
-          ws.send(JSON.stringify({ type: 'flush', flush_id: flushIdRef.current }))
+        if (typeof inactivity !== 'number' || inactivity <= END_OF_TURN_INACTIVITY) {
+          quietSinceRef.current = null
+        } else if (transcriptRef.current.trim() && !flushingRef.current) {
+          // The turn ends only after the pause has held, so a breath between phrases isn't a turn.
+          const now = performance.now()
+          quietSinceRef.current ??= now
+          if (now - quietSinceRef.current >= END_OF_TURN_HOLD_MS) {
+            quietSinceRef.current = null
+            flushingRef.current = true
+            flushIdRef.current += 1
+            ws.send(JSON.stringify({ type: 'flush', flush_id: flushIdRef.current }))
+          }
         }
       } else if (msg.type === 'flushed') {
         finishTurn()
@@ -269,11 +312,12 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
         abort('socket')
       }
     },
-    [abort, finishTurn],
+    [abort, finishTurn, speak],
   )
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (greeting?: string) => {
     if (activeRef.current) return
+    greetingRef.current = greeting ?? null
     activeRef.current = true
     setActive(true)
     setPhase('connecting')
@@ -303,6 +347,10 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
       return
     }
     streamRef.current = stream
+    setMicStream(stream)
+    stream.getAudioTracks().forEach((track) => {
+      track.enabled = !mutedRef.current
+    })
 
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE })
     ctxRef.current = ctx
@@ -325,9 +373,11 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
     nodesRef.current = [source, capture, silence]
 
     capture.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-      setLevels((prev) => [...prev.slice(-(BARS - 1)), frameLevel(event.data)])
+      const level = frameLevel(event.data)
+      setLevels((prev) => [...prev.slice(-(BARS - 1)), level])
       const ws = asrRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN || !asrReadyRef.current || gateRef.current) return
+      peakLevelRef.current = Math.max(peakLevelRef.current, level)
       ws.send(JSON.stringify({ type: 'audio', audio: int16ToBase64(event.data) }))
     }
 
@@ -349,5 +399,5 @@ export function useVoiceCall({ lang, onTurn, onFailure }: Options) {
     setPhase('listening')
   }, [abort, handleAsr])
 
-  return { active, phase, transcript, levels, latencyMs, start, endCall, speak }
+  return { active, phase, transcript, levels, latencyMs, muted, micStream, toggleMute, start, endCall, speak }
 }

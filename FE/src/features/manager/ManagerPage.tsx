@@ -279,7 +279,6 @@ function PerformanceTab() {
     { label: t(LANG, 'manager.metric.tickets'), value: String(m.tickets_total) },
     { label: t(LANG, 'manager.metric.resolved'), value: pct(m.resolved_by_agent_pct) },
     { label: t(LANG, 'manager.metric.handoffs'), value: String(m.handoffs) },
-    { label: t(LANG, 'manager.metric.suggestions'), value: pct(m.suggestion_acceptance_pct) },
     { label: t(LANG, 'manager.metric.tokens'), value: m.avg_tokens_per_ticket.toFixed(0) },
     {
       label: t(LANG, 'manager.metric.cost'),

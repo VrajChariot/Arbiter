@@ -24,7 +24,8 @@ from app.domain.console import (
 )
 from app.domain.enums import CLOSED_STATUSES, MessageRole
 from app.realtime.hub import Hub
-from app.use_cases import ownership
+from app.use_cases import calls, copilot, ownership
+from app.use_cases.calls import publish_call_change
 from app.use_cases.ownership import ConsoleConflict, ConsoleNotFound, OwnershipResult
 
 router = APIRouter(prefix="/api/tickets", tags=["ticket conversation"])
@@ -88,8 +89,12 @@ async def takeover_ticket(
     result = await _guarded(
         ownership.takeover(db, conversation_id, me, request.app.state.clock.now())
     )
+    change = await calls.after_takeover(db, conversation_id, me)
     await db.commit()
     _publish(request.app.state.hub, ticket_id, conversation_id, {"type": "owner"})
+    if change is not None:
+        publish_call_change(request.app.state.hub, change)
+    copilot.on_utterance(request.app, conversation_id)
     return _owner_response(conversation_id, result)
 
 
@@ -101,8 +106,12 @@ async def hand_back_ticket(
     result = await _guarded(
         ownership.release(db, conversation_id, me, body.note.strip(), request.app.state.clock.now())
     )
+    change = await calls.after_handback(db, conversation_id)
     await db.commit()
     _publish(request.app.state.hub, ticket_id, conversation_id, {"type": "owner"})
+    if change is not None:
+        publish_call_change(request.app.state.hub, change)
+    copilot.clear(request.app, conversation_id)
     return _owner_response(conversation_id, result)
 
 
@@ -136,8 +145,13 @@ async def send_ticket_message(
         )
     )
     await db.commit()
+    copilot.on_utterance(app, conversation_id)
     guest_view = ChatMessage(
-        id=str(message.id), role=MessageRole.human, text=message.text, at=message.at
+        id=str(message.id),
+        role=MessageRole.human,
+        text=message.text,
+        at=message.at,
+        spoken=(message.llm_meta or {}).get("spoken") is True,
     )
     _publish(
         app.state.hub,

@@ -46,3 +46,7 @@ class AgentDecision(BaseModel):
     priority_override_reason: str = ""  # required when priority_override is non-empty
     web_search: str = ""  # query when allow_web_search is true and web facts are needed, else ""
     title: str = ""  # 3–6 words naming the guest's request, in the guest's language, no ids
+    asked_for_person: bool = False  # true when the guest asks to speak to or hear from a person
+    escalation_applies: bool = False  # true when a matched case type's escalate_when rule applies
+    needs_more_info: bool = False  # new request only: too thin for a good ticket, ask first
+    follow_up_question: str = ""  # the one short question to ask when needs_more_info is true

@@ -71,7 +71,6 @@ class TicketEventKind(StrEnum):
     close_proposed = "close_proposed"
     closed = "closed"
     note = "note"
-    suggestion = "suggestion"
     agent_error = "agent_error"
     task_created = "task_created"
     task_updated = "task_updated"
@@ -132,13 +131,14 @@ class MessageRole(StrEnum):
     system = "system"
 
 
-class SuggestionOutcome(StrEnum):
-    accepted = "accepted"
-    edited = "edited"
-    ignored = "ignored"
-
-
 class OutboundStatus(StrEnum):
     draft = "draft"
     sent = "sent"
     rejected = "rejected"
+
+
+class CallState(StrEnum):
+    agent = "agent"
+    needs_human = "needs_human"
+    human = "human"
+    ended = "ended"

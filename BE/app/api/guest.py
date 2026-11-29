@@ -7,7 +7,6 @@ from app.adapters.db import chat_repo, ticket_views
 from app.adapters.db.models import Conversation, Message
 from app.auth.deps import CurrentGuest, DbDep
 from app.auth.ratelimit import RateLimited
-from app.db import SessionLocal
 from app.domain.chat import (
     ChatMessage,
     GuestThread,
@@ -17,8 +16,8 @@ from app.domain.chat import (
     SendMessageBody,
     StartRequestBody,
 )
-from app.domain.enums import ConversationOwner
-from app.runtime.tasks import spawn
+from app.use_cases import calls, copilot
+from app.use_cases.calls import publish_call_change
 from app.use_cases.handle_guest_message import (
     DraftNotFound,
     ThreadClosed,
@@ -26,7 +25,6 @@ from app.use_cases.handle_guest_message import (
     TurnResult,
     handle_guest_message,
 )
-from app.use_cases.suggestions import precompute_suggestions
 
 router = APIRouter(prefix="/api/guest", tags=["guest"])
 
@@ -34,7 +32,12 @@ router = APIRouter(prefix="/api/guest", tags=["guest"])
 def _chat_message(message: Message) -> ChatMessage:
     kind = "emergency" if (message.llm_meta or {}).get("kind") == "emergency" else "text"
     return ChatMessage(
-        id=str(message.id), role=message.role, text=message.text, at=message.at, kind=kind
+        id=str(message.id),
+        role=message.role,
+        text=message.text,
+        at=message.at,
+        kind=kind,
+        spoken=(message.llm_meta or {}).get("spoken") is True,
     )
 
 
@@ -91,19 +94,11 @@ async def _respond(
         [*result.ticket_ids, *result.split_ticket_ids, *result.fix_ticket_ids]
     ):
         app.state.hub.publish("board", {"type": "ticket", "ticket_id": str(ticket_id)})
+    if result.call_change is not None:
+        publish_call_change(app.state.hub, result.call_change)
     conversation = await db.get(Conversation, result.conversation_id)
-    if conversation is not None and conversation.owner == ConversationOwner.human:
-        spawn(
-            precompute_suggestions(
-                SessionLocal,
-                llm=app.state.llm,
-                playbook=app.state.playbook.get(),
-                hub=app.state.hub,
-                conversation_id=result.conversation_id,
-                now=app.state.clock.now(),
-            ),
-            name=f"suggestions:{result.conversation_id}",
-        )
+    if conversation is not None and copilot.is_human_owned(conversation):
+        copilot.on_utterance(app, result.conversation_id)
     if result.deliveries and getattr(app.state, "notifier", None) is not None:
         await app.state.notifier.deliver(result.deliveries)
     return GuestTurnResult(
@@ -146,6 +141,7 @@ async def guest_ticket(
         owner=conversation.owner.value,
         messages=[_chat_message(m) for m in messages],
         cases=cases,
+        call=await calls.guest_view(db, conversation.id),
         reservation=ReservationInfo(
             unit_name=ctx.unit_name,
             guest_first_name=ctx.guest_first_name,

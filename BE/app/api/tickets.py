@@ -144,7 +144,7 @@ async def update_ticket(
                 db, ticket_id, body.assignee_user_id, now=now, actor_user_id=me.id
             )
             deliveries += await request.app.state.notifier.record(
-                db, await assignment_items(db, task_ids), now=now
+                db, await assignment_items(db, task_ids, now=now), now=now
             )
         if body.status is not None:
             if body.status in (TicketStatus.close_proposed, TicketStatus.resolved_by_agent):
@@ -305,7 +305,7 @@ async def update_task(
     deliveries = []
     if body.assignee_user_id is not None:
         deliveries = await request.app.state.notifier.record(
-            db, await assignment_items(db, [task_id]), now=now
+            db, await assignment_items(db, [task_id], now=now), now=now
         )
     await _finish(request, db, ticket_id, deliveries)
     return await _detail_or_404(db, request, ticket_id)

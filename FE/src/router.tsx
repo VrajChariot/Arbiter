@@ -9,11 +9,10 @@ import { BoardPage } from '@/features/board/BoardPage'
 import { FieldTaskPage } from '@/features/field/FieldTaskPage'
 import { BookingPage } from '@/features/guest/BookingPage'
 import { GuestLoginPage } from '@/features/guest/GuestLoginPage'
-import { NewRequestPage } from '@/features/guest/NewRequestPage'
 import { RequireGuest } from '@/features/guest/RequireGuest'
 import { StayPage } from '@/features/guest/StayPage'
 import { SupportPage } from '@/features/guest/SupportPage'
-import { ThreadPage } from '@/features/guest/ThreadPage'
+import { ThreadRoute } from '@/features/guest/ThreadPage'
 import { ManagerPage } from '@/features/manager/ManagerPage'
 import { TicketPage } from '@/features/ticket/TicketPage'
 
@@ -27,8 +26,8 @@ export const router = createBrowserRouter([
       { path: '/guest', element: <StayPage /> },
       { path: '/guest/booking', element: <BookingPage /> },
       { path: '/guest/support', element: <SupportPage /> },
-      { path: '/guest/support/new', element: <NewRequestPage /> },
-      { path: '/guest/support/:ticketId', element: <ThreadPage /> },
+      { path: '/guest/support/new', element: <ThreadRoute /> },
+      { path: '/guest/support/:ticketId', element: <ThreadRoute /> },
     ],
   },
   { path: '/f/:token', element: <FieldTaskPage /> },

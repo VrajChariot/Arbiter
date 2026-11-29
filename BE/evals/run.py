@@ -38,6 +38,7 @@ from app.adapters.gemini.flash_classifier import FlashClassifier
 from app.adapters.gemini.llm import GeminiLLM
 from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
 from app.adapters.tavily.lookup import TavilyWebLookup
+from app.agent.follow_up import FOLLOW_UP_KIND
 from app.config import get_settings
 from app.domain.enums import MessageRole, TicketStatus
 from app.domain.playbook import Playbook
@@ -156,7 +157,11 @@ async def observe(db: AsyncSession, reservation_id: str, ticket_ids: list[Any], 
         "case_type": primary.case_type if primary else None,
         "team": primary.team if primary else None,
         "priority": str(primary.priority) if primary else None,
-        "outcome": outcome_from(emergency=meta.get("kind") == "emergency", needs_staff=needs_staff),
+        "outcome": outcome_from(
+            emergency=meta.get("kind") == "emergency",
+            needs_staff=needs_staff,
+            follow_up=meta.get("kind") == FOLLOW_UP_KIND and not tickets,
+        ),
     }
     return {
         "actual": actual,
@@ -191,6 +196,7 @@ async def run_agent_case(
                 role=SENDER_ROLE[item["sender"]],
                 text=item["text"],
                 at=now - timedelta(minutes=len(history) - i),
+                llm_meta={"kind": item["kind"]} if "kind" in item else None,
             )
         await db.commit()
 
@@ -206,6 +212,7 @@ async def run_agent_case(
                 reservation_id=clone_id,
                 text=case["message"],
                 now=now,
+                draft_conversation_id=conv.id,
                 web_lookup=web_lookup,
                 notifier=None,
             )

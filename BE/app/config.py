@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     arbio_data_dir: str = "data/arbio"
     demo_mode: bool = False
     scheduler_tick_s: int = 30
+    call_ring_tick_s: int = 2
     two_factor_provider: Literal["none", "vonage"] = "none"
     vonage_api_key: str = ""
     vonage_api_secret: str = ""

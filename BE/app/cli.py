@@ -26,7 +26,6 @@ from app.auth import sessions
 from app.auth.passwords import hash_password
 from app.config import get_settings
 from app.db import SessionLocal, engine
-from app.domain.auth import Role
 from app.domain.enums import CLOSED_STATUSES
 from app.realtime.hub import Hub
 from app.use_cases.guest_links import ReservationCancelled, issue_guest_link
@@ -49,8 +48,9 @@ def _data_dir() -> Path:
 
 
 async def apply_staff(db: AsyncSession, users: list[SeedUser], password_hash: str) -> list[str]:
-    """Upserts staff. Existing password hashes are kept (coalesce); field users never get one.
-    Sessions end for users who became field staff or left the directory (login disabled).
+    """Upserts staff. Existing password hashes are kept (coalesce); staff without a login
+    (field users, simulated teams) never get one.
+    Sessions end for users who lost their login or left the directory.
     Returns the emails that were removed."""
     existing = {u.email: u for u in (await db.execute(select(User))).scalars()}
     for u in users:
@@ -61,21 +61,19 @@ async def apply_staff(db: AsyncSession, users: list[SeedUser], password_hash: st
             "role": u.role,
             "team": u.team,
             "phone": u.phone,
-            "password_hash": None if u.role is Role.field else password_hash,
+            "password_hash": password_hash if u.login else None,
         }
         stmt = insert(User).values(**values)
         set_: dict[str, Any] = {
             k: v for k, v in values.items() if k not in ("email", "password_hash")
         }
         set_["password_hash"] = (
-            None
-            if u.role is Role.field
-            else func.coalesce(User.password_hash, stmt.excluded.password_hash)
+            func.coalesce(User.password_hash, stmt.excluded.password_hash) if u.login else None
         )
         # A phone from the data pack is authoritative; otherwise keep the one set by `set-phone`.
         set_["phone"] = func.coalesce(stmt.excluded.phone, User.phone)
         await db.execute(stmt.on_conflict_do_update(index_elements=["email"], set_=set_))
-        if prior is not None and u.role is Role.field and prior.role is not Role.field:
+        if prior is not None and not u.login and prior.password_hash is not None:
             await sessions.revoke_for_user(db, prior.id)
     seeded = {u.email for u in users}
     removed = sorted(email for email in existing if email not in seeded)

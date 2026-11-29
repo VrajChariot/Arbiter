@@ -13,7 +13,6 @@ from app.adapters.db.models import (
     Message,
     Notification,
     Reservation,
-    Suggestion,
     Ticket,
     TicketReservation,
     Unit,
@@ -184,15 +183,10 @@ async def ticket_in_reservation(
 
 
 async def move_messages(db: AsyncSession, source_id: uuid.UUID, target_id: uuid.UUID) -> None:
-    """Moves a draft's messages, suggestions and notifications to a thread, then drops the draft."""
+    """Moves a draft's messages and notifications to a thread, then drops the draft."""
     await db.execute(
         sa.update(Message)
         .where(Message.conversation_id == source_id)
-        .values(conversation_id=target_id)
-    )
-    await db.execute(
-        sa.update(Suggestion)
-        .where(Suggestion.conversation_id == source_id)
         .values(conversation_id=target_id)
     )
     await db.execute(

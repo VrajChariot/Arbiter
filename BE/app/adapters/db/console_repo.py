@@ -11,7 +11,6 @@ from app.adapters.db.models import (
     Guest,
     Message,
     Reservation,
-    Suggestion,
     Ticket,
     Unit,
     User,
@@ -24,8 +23,6 @@ from app.domain.console import (
     ConversationContext,
     ConversationDetail,
     LinkedTicket,
-    SuggestionOption,
-    SuggestionView,
 )
 from app.domain.enums import CLOSED_STATUSES, MessageRole, Priority
 
@@ -119,22 +116,6 @@ async def load_detail(
         .where(Message.conversation_id == conv.id)
         .order_by(Message.at, Message.seq)
     )
-    suggestion_row = (
-        await db.execute(
-            sa.select(Suggestion)
-            .where(Suggestion.conversation_id == conv.id)
-            .order_by(Suggestion.created_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    suggestion = None
-    if suggestion_row is not None and suggestion_row.outcome is None:
-        suggestion = SuggestionView(
-            id=suggestion_row.id,
-            options=[SuggestionOption(**o) for o in suggestion_row.options],
-            outcome=suggestion_row.outcome,
-            chosen_text=suggestion_row.chosen_text,
-        )
     return ConversationDetail(
         conversation_id=conv.id,
         reservation_id=reservation.id,
@@ -153,7 +134,6 @@ async def load_detail(
         reason=conv.attention_reason,
         messages=[to_console_message(m) for m in messages.scalars().all()],
         tickets=[_linked(t) for t in tickets],
-        suggestion=suggestion,
         stay=_stay(reservation, guest, unit),
     )
 

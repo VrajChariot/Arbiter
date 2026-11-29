@@ -13,6 +13,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Popover } from '@/components/ui/popover'
 import { ticketKeys } from '@/features/board/queries'
+import { CallPanel } from '@/features/calls/CallPanel'
+import { CopilotPanel } from '@/features/calls/CopilotPanel'
 import { errorMessage } from '@/lib/api'
 import { type StringKey, t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -35,7 +37,7 @@ type Audience = 'guest' | 'agent'
 type Learn = { question: string; answer: string }
 
 /**
- * The ticket's chat: who has it, the transcript, suggestions and the composer.
+ * The ticket's chat: who has it, the copilot, the transcript and the composer.
  * Only the owner may reply to the guest; anyone may leave the agent a note.
  */
 export function ConversationPanel({
@@ -53,7 +55,6 @@ export function ConversationPanel({
   const qc = useQueryClient()
   const [audience, setAudience] = useState<Audience>('guest')
   const [text, setText] = useState('')
-  const [picked, setPicked] = useState<number | null>(null)
   const [learnOn, setLearnOn] = useState(false)
   const [learnQuestion, setLearnQuestion] = useState('')
   const [learnAnswer, setLearnAnswer] = useState<string | null>(null)
@@ -66,7 +67,6 @@ export function ConversationPanel({
   const ownedByOther = !mine && conversation.owner === 'human' && conversation.owner_name != null
   const agentOwns = !mine && !ownedByOther && !closed
   const effective: Audience = mine ? audience : 'agent'
-  const suggestion = conversation.suggestion && !conversation.suggestion.outcome ? conversation.suggestion : null
   const lastGuestText = [...conversation.messages].reverse().find((message) => message.role === 'guest')?.text ?? ''
   const answer = learnAnswer ?? text
   const learnValid = !learnOn || (learnQuestion.trim() !== '' && answer.trim() !== '')
@@ -108,23 +108,16 @@ export function ConversationPanel({
   })
   const sendMut = useMutation({
     mutationFn: async (): Promise<Learn | null> => {
-      const option = picked !== null ? suggestion?.options[picked] : undefined
       const learn = learnOn ? { question: learnQuestion.trim(), answer: answer.trim() } : null
       await sendTicketMessage({
         path: { ticket_id: ticketId },
-        body: {
-          text: text.trim(),
-          suggestion_id: suggestion?.id ?? null,
-          option_index: option ? picked : null,
-          learn,
-        },
+        body: { text: text.trim(), learn },
         throwOnError: true,
       })
       return learn
     },
     onSuccess: (learn) => {
       setText('')
-      setPicked(null)
       setLearnOn(false)
       setLearnQuestion('')
       setLearnAnswer(null)
@@ -225,6 +218,8 @@ export function ConversationPanel({
         </p>
       )}
 
+      {mine && !closed && <CopilotPanel ticketId={ticketId} />}
+      <CallPanel ticketId={ticketId} />
       <Transcript messages={conversation.messages} active={active} />
 
       {!ownedByOther && !closed && (
@@ -237,35 +232,6 @@ export function ConversationPanel({
             else sendMut.mutate()
           }}
         >
-          {suggestion && mine && !agentMode && (
-            <div className="flex flex-col gap-2">
-              <span className="t-sans-12 text-foreground/70">{t(LANG, 'ticket.suggestions')}</span>
-              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-                {suggestion.options.map((option, index) => (
-                  <button
-                    key={`${index}-${option.chip}`}
-                    type="button"
-                    title={option.reason ?? undefined}
-                    onClick={() => {
-                      setText(option.text)
-                      setPicked(index)
-                    }}
-                    className={cn(
-                      't-sans-12 flex w-64 shrink-0 flex-col gap-1.5 rounded-xl border border-border bg-background p-3 text-left text-foreground',
-                      'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                      picked === index && 'bg-accent text-accent-foreground',
-                    )}
-                  >
-                    <span className="font-medium">{option.chip}</span>
-                    <span className={cn('line-clamp-2 leading-snug', picked === index ? 'opacity-80' : 'text-foreground/70')}>
-                      {option.text}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div
             className={cn(
               'flex flex-col rounded-card border border-border transition-colors focus-within:ring-2 focus-within:ring-ring',

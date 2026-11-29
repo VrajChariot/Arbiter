@@ -336,6 +336,32 @@ async def block_unit(
         email=True,
         recipient_email=pm.email,
     )
+    pm_task = (
+        await db.execute(
+            sa.select(TaskRow.id)
+            .where(
+                TaskRow.ticket_id == fix_id,
+                TaskRow.team == "property_management",
+                TaskRow.status == TaskStatus.todo,
+            )
+            .order_by(TaskRow.seq)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if pm_task is not None:
+        await PostgresTicketStore(db).apply(
+            [
+                UpdateTask(
+                    ticket_id=fix_id,
+                    task_id=pm_task,
+                    status=TaskStatus.waiting,
+                    waiting_on=f"Reply from {pm.name}",
+                    cause=f"Fix request mailed to {pm.name}",
+                )
+            ],
+            now,
+            actor=EventActor.system,
+        )
     return UnitFixOutcome(
         fix_ticket_id=fix_id,
         hold_id=hold.id,

@@ -14,9 +14,11 @@ import { useMe } from './useMe'
 
 // Demo shortcuts fill the email only. Passwords are never in the repo or the UI.
 const DEMO_ACCOUNTS = [
+  { label: 'Aylin, specialist', email: 'aylin.demir@arbio.example' },
   { label: 'Lena, specialist', email: 'lena.hartmann@arbio.example' },
+  { label: 'Marek, specialist', email: 'marek.nowak@arbio.example' },
   { label: 'Tomás, specialist', email: 'tomas.ribeiro@arbio.example' },
-  { label: 'Jonas, manager', email: 'jonas.albrecht@arbio.example' },
+  { label: 'Priya, manager', email: 'priya.menon@arbio.example' },
 ]
 
 export function LoginPage() {
