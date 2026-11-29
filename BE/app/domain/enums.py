@@ -95,6 +95,10 @@ class TicketEventKind(StrEnum):
     outbound_rejected = "outbound_rejected"
     reservation_moved = "reservation_moved"
     relocation_offered = "relocation_offered"
+    context_edited = "context_edited"
+    knowledge_learned = "knowledge_learned"
+    fix_requested = "fix_requested"
+    fix_reminded = "fix_reminded"
 
 
 class HoldKind(StrEnum):

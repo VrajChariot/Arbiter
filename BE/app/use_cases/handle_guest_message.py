@@ -8,7 +8,8 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db import chat_repo
-from app.adapters.db.models import Message, Ticket, TicketEventRow, User
+from app.adapters.db.knowledge_repo import learned_for_unit
+from app.adapters.db.models import Conversation, Message, Ticket, TicketEventRow, User
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.agent.decision import AgentDecision, HandoffCard
 from app.agent.guard import reply_problem
@@ -23,23 +24,29 @@ from app.domain.enums import (
     MessageRole,
     Priority,
     TicketEventKind,
+    TicketStatus,
 )
 from app.domain.events import Analysis, EventKind, NormalizedEvent, PriorityOverride
-from app.domain.playbook import CaseType, Playbook
-from app.domain.reconcile import Command, reconcile
-from app.domain.tasks import Case
+from app.domain.playbook import CaseType, Playbook, is_internal
+from app.domain.reconcile import Command, ProposeClose, reconcile
+from app.domain.tasks import Case, is_unit_defect
 from app.ports.llm import LLM, LLMError, Tier
 from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
 from app.ports.web_lookup import WebLookup
+from app.use_cases.agent_context import build_ticket_context, should_write_agent_wording
 from app.use_cases.assign import assign_tasks
 from app.use_cases.field import assignment_items
+from app.use_cases.guest_owner import assign_guest_owners, staff_recipients_for_ticket
 from app.use_cases.holds import place_holds_for_case
 from app.use_cases.ownership import consume_agent_notes
 from app.use_cases.relocation import RelocationOutcome, relocation_turn
+from app.use_cases.resolution import notify_staff
 
 LLM_TIMEOUT_S = 30
 LOW_CONFIDENCE = 0.6
 TRIAGE_CATEGORIES = frozenset({"new_issue", "status_update", "resolution_signal", "needs_human"})
+# Signals worth acting on while a person owns the chat.
+MONITORED_CATEGORIES = frozenset({"resolution_signal", "status_update", "new_issue"})
 INFO_CASE_IDS = frozenset({"house_info", "checkin_instructions", "local_tip"})
 EMERGENCY_WHAT = "Guest reported a possible emergency"  # never the guest's own words
 EMERGENCY_WHY = "A person needs to talk to the guest now."
@@ -54,6 +61,18 @@ async def _lock_turn(db: AsyncSession, reservation_id: str, unit_id: str | None)
         await db.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
 
 
+class TicketNotInReservation(Exception):
+    """The ticket is not one of this reservation's (API: 404)."""
+
+
+class ThreadClosed(Exception):
+    """The ticket is resolved, so its thread takes no more messages (API: 409)."""
+
+
+class DraftNotFound(Exception):
+    """The draft thread is not this reservation's, or a ticket already owns it (API: 404)."""
+
+
 @dataclass(frozen=True)
 class TurnResult:
     conversation_id: uuid.UUID
@@ -61,6 +80,10 @@ class TurnResult:
     reply: Message | None  # None only when a human owns the conversation
     ticket_ids: list[uuid.UUID]
     deliveries: list[PendingDelivery] = field(default_factory=list)
+    ticket_id: uuid.UUID | None = None  # the ticket this thread belongs to after the turn
+    merged: bool = False  # a draft joined an open case
+    split_ticket_ids: list[uuid.UUID] = field(default_factory=list)  # cases given their own thread
+    fix_ticket_ids: list[uuid.UUID] = field(default_factory=list)  # unit fix tickets opened
 
 
 async def handle_guest_message(
@@ -71,11 +94,16 @@ async def handle_guest_message(
     reservation_id: str,
     text: str,
     now: datetime,
+    ticket_id: uuid.UUID | None = None,
+    draft_conversation_id: uuid.UUID | None = None,
     web_lookup: WebLookup | None = None,
     notifier: Notifier | None = None,
     channel: str = "chat",
 ) -> TurnResult:
-    """Runs one guest turn and commits it. Callers publish realtime events after this returns."""
+    """Runs one guest turn and commits it. Callers publish realtime events after this returns.
+
+    With `ticket_id` the turn belongs to that ticket's thread. Without it, the turn starts or
+    continues a draft thread (`draft_conversation_id`), which may join an open case."""
     return await _turn(
         db,
         llm=llm,
@@ -83,9 +111,95 @@ async def handle_guest_message(
         reservation_id=reservation_id,
         text=text,
         now=now,
+        ticket_id=ticket_id,
+        draft_conversation_id=draft_conversation_id,
         web_lookup=web_lookup,
         notifier=notifier,
         channel=channel,
+    )
+
+
+async def _draft_conversation(
+    db: AsyncSession,
+    reservation_id: str,
+    language: str,
+    draft_id: uuid.UUID | None,
+    now: datetime,
+) -> Conversation:
+    if draft_id is None:
+        return await chat_repo.create_conversation(db, reservation_id, language, now)
+    draft = await chat_repo.draft_conversation(db, reservation_id, draft_id)
+    if draft is None:
+        raise DraftNotFound(str(draft_id))
+    return draft
+
+
+async def _bind_draft(
+    db: AsyncSession,
+    draft: Conversation,
+    *,
+    created_ids: list[uuid.UUID],
+    touched: set[uuid.UUID],
+    candidates: list[Case],
+    now: datetime,
+) -> tuple[uuid.UUID | None, Conversation, bool]:
+    """Joins a draft to a ticket. The first case the turn opened takes the thread; otherwise the
+    lowest-numbered open case it touched does, and its messages move into its own thread when it
+    has one. Returns the ticket, the thread the reply goes into, and whether the draft merged."""
+    if created_ids:
+        first = await db.get(Ticket, created_ids[0])
+        if first is not None:
+            first.conversation_id = draft.id
+        return created_ids[0], draft, False
+    open_touched = sorted(
+        (
+            c
+            for c in candidates
+            if c.id in touched and c.is_open and draft.reservation_id in c.reservation_ids
+        ),
+        key=lambda c: c.number,
+    )
+    if not open_touched:
+        return None, draft, False
+    target = open_touched[0]
+    existing = await chat_repo.ticket_conversation(db, target.id, now, create=False)
+    if existing is None:
+        ticket = await db.get(Ticket, target.id)
+        if ticket is not None:
+            ticket.conversation_id = draft.id
+        return target.id, draft, True
+    await chat_repo.move_messages(db, draft.id, existing.id)
+    return target.id, existing, True
+
+
+async def _open_split_thread(
+    db: AsyncSession,
+    *,
+    ticket_id: uuid.UUID,
+    origin_id: str,
+    reservation_id: str,
+    language: str,
+    text: str,
+    channel: str,
+    emergency: bool,
+    now: datetime,
+) -> None:
+    """A case that a turn opened gets its own thread, with the guest's message copied in."""
+    thread = await chat_repo.create_conversation(db, reservation_id, language, now)
+    ticket = await db.get(Ticket, ticket_id)
+    if ticket is not None:
+        ticket.conversation_id = thread.id
+    if emergency:
+        thread.owner = ConversationOwner.human
+        thread.handoff_card = _emergency_card().model_dump()
+        thread.attention_reason = "emergency"
+    await chat_repo.add_message(
+        db,
+        conversation_id=thread.id,
+        role=MessageRole.guest,
+        text=text,
+        at=now,
+        llm_meta={"channel": channel, "split_from": origin_id},
     )
 
 
@@ -106,10 +220,28 @@ async def _turn(
     web_lookup: WebLookup | None,
     notifier: Notifier | None,
     channel: str,
+    ticket_id: uuid.UUID | None,
+    draft_conversation_id: uuid.UUID | None,
 ) -> TurnResult:
     ctx = await chat_repo.reservation_context(db, reservation_id)
     await _lock_turn(db, ctx.reservation_id, ctx.unit_id)
-    conversation = await chat_repo.ensure_conversation(db, reservation_id, ctx.language, now)
+    store = PostgresTicketStore(db)
+    thread_case: Case | None = None
+    if ticket_id is None:
+        conversation = await _draft_conversation(
+            db, reservation_id, ctx.language, draft_conversation_id, now
+        )
+    else:
+        if await chat_repo.ticket_in_reservation(db, ticket_id, reservation_id) is None:
+            raise TicketNotInReservation(str(ticket_id))
+        thread_case = await store.get_case(ticket_id)
+        if thread_case is None or not thread_case.is_open:
+            raise ThreadClosed(str(ticket_id))
+        conversation = await chat_repo.ticket_conversation(
+            db, ticket_id, now, create=True, reservation_id=reservation_id
+        )
+        if conversation is None:
+            raise TicketNotInReservation(str(ticket_id))
     history = await chat_repo.recent_messages(db, conversation.id)
     guest_message = await chat_repo.add_message(
         db,
@@ -123,12 +255,21 @@ async def _turn(
     human_owned = conversation.owner == ConversationOwner.human
     emergency = is_emergency(text, playbook.emergency.keywords)
 
-    if human_owned and not emergency:
-        await db.commit()
-        return TurnResult(conversation.id, guest_message, None, [])
+    # A person owns the chat: the agent stays silent but keeps reading it, so a "thanks, it is
+    # fixed" still reaches the case (proposed close) and a new problem still gets its own case.
+    monitor_only = human_owned and not emergency
 
-    store = PostgresTicketStore(db)
-    candidates = await store.open_cases(reservation_id=ctx.reservation_id, unit_id=ctx.unit_id)
+    if thread_case is not None:
+        candidates = [thread_case]
+    else:
+        open_cases = await store.open_cases(reservation_id=ctx.reservation_id, unit_id=ctx.unit_id)
+        # Another guest's case in the same unit is never this guest's thread or ticket.
+        candidates = [
+            c
+            for c in open_cases
+            if not is_internal(playbook, c.case_type)
+            and (not c.reservation_ids or ctx.reservation_id in c.reservation_ids)
+        ]
     event = NormalizedEvent(
         at=now,
         kind=EventKind.guest_message,
@@ -136,6 +277,7 @@ async def _turn(
         text=text,
         reservation_id=ctx.reservation_id,
         unit_id=ctx.unit_id,
+        ticket_id=ticket_id,
     )
 
     usages: list[dict[str, Any]] = []
@@ -156,6 +298,12 @@ async def _turn(
     else:
         knowledge = await chat_repo.knowledge_for_scope(db, ctx.scope_ids)
         system = build_system(playbook)
+        ticket_ctx = None
+        if thread_case is not None:
+            thread_row = await db.get(Ticket, thread_case.id)
+            if thread_row is not None:
+                ticket_ctx = await build_ticket_context(db, thread_row)
+        learned = await learned_for_unit(db, ctx.unit_id) if ctx.unit_id else []
         prompt = build_prompt(
             ctx=ctx,
             knowledge=knowledge,
@@ -163,8 +311,10 @@ async def _turn(
             history=history,
             text=text,
             now=now,
+            ticket=ticket_ctx,
+            learned=learned,
         )
-        notes = await consume_agent_notes(db, conversation.id)
+        notes = [] if monitor_only else await consume_agent_notes(db, conversation.id)
         if notes:
             prompt += "\n\nStaff notes for this turn:\n" + "\n".join(f"- {n}" for n in notes)
         decision, first_usage = await _ask_model(llm, tier="fast", system=system, prompt=prompt)
@@ -221,8 +371,6 @@ async def _turn(
             handoff_card = _emergency_card()
             lock_to_human = True
         else:
-            conversation.agent_confidence = decision.confidence
-            conversation.guest_frustration = decision.guest_frustration
             problem = reply_problem(decision.reply, playbook)
             if problem is not None or not decision.reply.strip():
                 # The model's wording broke a rule (internal id, amount, promised time): the guest
@@ -265,19 +413,93 @@ async def _turn(
                 if handoff_reason is not None:
                     handoff_card = _build_handoff_card(decision, analysis, text)
 
-    commands = reconcile(event, analysis, candidates, playbook, now)
-    applied = await store.apply(commands, now, actor=EventActor.agent, created_by=CreatedBy.agent)
-    ticket_ids = sorted(set(applied.created) | applied.touched, key=str)
+    if monitor_only:
+        # No reply, no handoff, no ownership change: only signals that move a case count.
+        handoff_reason, handoff_card, lock_to_human = None, None, False
+        if decision is None or analysis.category not in MONITORED_CATEGORIES:
+            await db.commit()
+            return TurnResult(conversation.id, guest_message, None, [], ticket_id=ticket_id)
 
+    created_ids: list[uuid.UUID] = []
+    touched: set[uuid.UUID] = set()
+    if (
+        ticket_id is not None
+        and decision is not None
+        and decision.answered
+        and analysis.category == "question"
+    ):
+        # An answered question inside a thread is just a message: no reconcile, no new case.
+        ticket_ids = [ticket_id]
+    else:
+        commands = reconcile(event, analysis, candidates, playbook, now)
+        if monitor_only:
+            # A person is handling this chat: the agent proposes a close, a person confirms it.
+            commands = [
+                c.model_copy(update={"outcome": "propose"})
+                if isinstance(c, ProposeClose) and c.outcome == "resolve"
+                else c
+                for c in commands
+            ]
+        applied = await store.apply(
+            commands, now, actor=EventActor.agent, created_by=CreatedBy.agent
+        )
+        created_ids = list(applied.created)
+        touched = set(applied.touched)
+        ticket_ids = sorted(set(applied.created) | applied.touched, key=str)
+
+    origin_id = str(ticket_id) if ticket_id is not None else str(conversation.id)
+    bound_id: uuid.UUID | None = ticket_id
+    merged = False
+    if ticket_id is None:
+        bound_id, conversation, merged = await _bind_draft(
+            db,
+            conversation,
+            created_ids=created_ids,
+            touched=touched,
+            candidates=candidates,
+            now=now,
+        )
+    split_ids = [created_id for created_id in created_ids if created_id != bound_id]
+    for split_id in split_ids:
+        await _open_split_thread(
+            db,
+            ticket_id=split_id,
+            origin_id=origin_id,
+            reservation_id=ctx.reservation_id,
+            language=ctx.language,
+            text=text,
+            channel=channel,
+            emergency=analysis.category == "emergency",
+            now=now,
+        )
+    conversation.updated_at = now
+    human_owned = conversation.owner == ConversationOwner.human
+    if decision is not None and decision.category != "emergency":
+        conversation.agent_confidence = decision.confidence
+        conversation.guest_frustration = decision.guest_frustration
+
+    owner_ids = list(dict.fromkeys([*created_ids, *([bound_id] if bound_id is not None else [])]))
+    owner_items = await assign_guest_owners(db, owner_ids, now=now)
     hold_flags: list[Command] = []
-    for created_id in applied.created:
+    fix_items: list[NotificationIn] = []
+    fix_ticket_ids: list[uuid.UUID] = []
+    defect_opened = False
+    for created_id in created_ids:
         created_case = await store.get_case(created_id)
         if created_case is not None:
-            hold_flags.extend(await place_holds_for_case(db, created_case, playbook, now))
+            hold_outcome = await place_holds_for_case(db, created_case, playbook, now)
+            hold_flags.extend(hold_outcome.flags)
+            fix_items.extend(hold_outcome.notifications)
+            fix_ticket_ids.extend(hold_outcome.fix_ticket_ids)
+            if is_unit_defect(playbook.case(created_case.case_type or "")):
+                defect_opened = True
     if hold_flags:
         await store.apply(hold_flags, now, actor=EventActor.agent, created_by=CreatedBy.agent)
-    assigned = await assign_tasks(db, ticket_ids, now=now)
+    assigned = await assign_tasks(db, [*ticket_ids, *fix_ticket_ids], now=now)
     relocation: RelocationOutcome | None = None
+    if decision is not None and defect_opened and not decision.needs_relocation:
+        # A blocked unit means the guest cannot stay in it: offer another one right away.
+        decision = decision.model_copy(update={"needs_relocation": True})
     if decision is not None and not guard_blocked and not emergency and not human_owned:
         relocation = await relocation_turn(
             db,
@@ -309,7 +531,7 @@ async def _turn(
     await _record_tickets(
         db,
         ticket_ids=ticket_ids,
-        conversation_id=conversation.id,
+        created_ids=created_ids,
         analysis=analysis,
         decision=decision,
         guest_text=text,
@@ -320,6 +542,8 @@ async def _turn(
     )
 
     deliveries: list[PendingDelivery] = []
+    if notifier is not None and (owner_items or fix_items):
+        deliveries += await notifier.record(db, [*owner_items, *fix_items], now=now)
     if notifier is not None and assigned:
         deliveries += await notifier.record(db, await assignment_items(db, assigned), now=now)
     if notifier is not None and handoff_reason is not None and not guard_blocked:
@@ -331,12 +555,25 @@ async def _turn(
             reason=handoff_reason,
             card=handoff_card,
             conversation_id=conversation.id,
-            ticket_id=ticket_ids[0] if ticket_ids else None,
+            ticket_id=bound_id,
             include_managers=analysis.category == "emergency",
             now=now,
         )
     if relocation is not None:
         deliveries += relocation.deliveries
+    if monitor_only:
+        for touched_id in sorted(touched, key=str):
+            proposed = await db.get(Ticket, touched_id)
+            if proposed is not None and proposed.status is TicketStatus.close_proposed:
+                deliveries += await notify_staff(
+                    db,
+                    notifier,
+                    kind="close_proposed",
+                    title=f"Guest says it is fixed: ARB-{proposed.number}",
+                    body="Check the ticket and confirm the close.",
+                    ticket_id=touched_id,
+                    now=now,
+                )
 
     reply: Message | None = None
     if not human_owned:  # a person already owns the chat: the alert is enough, no agent reply
@@ -366,7 +603,17 @@ async def _turn(
                 llm_meta={"category": analysis.category, "kind": "relocation"},
             )
     await db.commit()
-    return TurnResult(conversation.id, guest_message, reply, ticket_ids, deliveries)
+    return TurnResult(
+        conversation.id,
+        guest_message,
+        reply,
+        ticket_ids,
+        deliveries,
+        ticket_id=bound_id,
+        merged=merged,
+        split_ticket_ids=split_ids,
+        fix_ticket_ids=fix_ticket_ids,
+    )
 
 
 def _emergency_text(playbook: Playbook, language: str) -> str:
@@ -529,15 +776,18 @@ async def _notify_staff(
     include_managers: bool,
     now: datetime,
 ) -> list[PendingDelivery]:
-    roles = (Role.specialist, Role.manager) if include_managers else (Role.specialist,)
-    users = (
-        (await db.execute(sa.select(User).where(User.role.in_(roles)).order_by(User.email)))
-        .scalars()
-        .all()
-    )
+    if ticket_id is not None:
+        users = await staff_recipients_for_ticket(db, ticket_id, include_managers=include_managers)
+    else:
+        roles = (Role.specialist, Role.manager) if include_managers else (Role.specialist,)
+        users = (
+            (await db.execute(sa.select(User).where(User.role.in_(roles)).order_by(User.email)))
+            .scalars()
+            .all()
+        )
     if not users:
         return []
-    link = f"/board?ticket={ticket_id}" if ticket_id is not None else "/console"
+    link = f"/tickets/{ticket_id}" if ticket_id is not None else None
     if kind == "emergency":
         title = f"Possible medical emergency in {unit_name}"
         body = EMERGENCY_WHAT
@@ -565,7 +815,7 @@ async def _record_tickets(
     db: AsyncSession,
     *,
     ticket_ids: list[uuid.UUID],
-    conversation_id: uuid.UUID,
+    created_ids: list[uuid.UUID],
     analysis: Analysis,
     decision: AgentDecision | None,
     guest_text: str,
@@ -574,7 +824,7 @@ async def _record_tickets(
     handoff_card: HandoffCard | None,
     now: datetime,
 ) -> None:
-    """Links touched cases to the conversation, sets what/why and logs model usage per ticket."""
+    """Records what/why, the guest title of new tickets, and model usage per ticket."""
     if not ticket_ids:
         return
     last_error = usages[-1]["error"] if usages else None
@@ -593,9 +843,9 @@ async def _record_tickets(
         ticket = await db.get(Ticket, ticket_id)
         if ticket is None:
             continue
-        if ticket.conversation_id is None:
-            ticket.conversation_id = conversation_id
-        if write_state and (what or why):
+        if ticket_id in created_ids and decision is not None:
+            ticket.guest_title = decision.title.strip()[:60] or None
+        if write_state and (what or why) and should_write_agent_wording(ticket):
             prior = ticket.state or {}
             ticket.state = {
                 **prior,

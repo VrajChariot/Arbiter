@@ -45,3 +45,4 @@ class AgentDecision(BaseModel):
     priority_override: PriorityLevel = "none"  # "none" unless escalate_when or facts justify it
     priority_override_reason: str = ""  # required when priority_override is non-empty
     web_search: str = ""  # query when allow_web_search is true and web facts are needed, else ""
+    title: str = ""  # 3–6 words naming the guest's request, in the guest's language, no ids

@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { dueTime, humanize } from './format'
 import { leadTask, ownerText, splitOwnerLine } from './labels'
 import { DemoReply } from './TicketActions'
-import type { CaseActions } from './caseActions'
+import { useBlockUnit, type CaseActions } from './caseActions'
 import { UnitHolds } from './UnitHolds'
 
 const inputClass = 't-sans-14 rounded-card border border-border bg-background p-2 text-foreground'
@@ -35,7 +35,8 @@ export function NextStep({ ticket, lang, actions }: { ticket: TicketDetail; lang
 
   const lead = leadTask(ticket.tasks)
   const hold = ticket.unit_holds.find((h) => h.status === 'release_proposed')
-  const canRelease = me?.role === 'manager' || me?.team === 'property_management'
+  const canRelease =
+    me?.role === 'manager' || me?.team === 'property_management' || (me != null && me.id === ticket.guest_owner_id)
   const { fix } = splitOwnerLine(ticket.owner_line)
 
   const closeDraft =
@@ -208,7 +209,9 @@ export function NextStep({ ticket, lang, actions }: { ticket: TicketDetail; lang
 export function NeedsAttention({ ticket, lang }: { ticket: TicketDetail; lang: Lang }) {
   const id = useId()
   const [all, setAll] = useState(false)
+  const block = useBlockUnit(ticket)
   const issues = ticket.issues ?? []
+  const suggestsHold = issues.some((issue) => issue.code === 'hold_suggested')
   if (issues.length === 0) return null
   const shown = all ? issues : issues.slice(0, 2)
   return (
@@ -219,6 +222,21 @@ export function NeedsAttention({ ticket, lang }: { ticket: TicketDetail; lang: L
           <li key={index}>{issue.message}</li>
         ))}
       </ul>
+      {suggestsHold && (
+        <div className="flex flex-col gap-2">
+          <Button
+            variant="secondary"
+            className="w-fit"
+            loading={block.isPending}
+            disabled={!ticket.unit_ids?.length}
+            onClick={() => block.mutate()}
+          >
+            {t(lang, 'fix.block')}
+          </Button>
+          <p className="t-sans-12 text-foreground/70">{t(lang, 'fix.blockHelp', { name: 'Property Management' })}</p>
+          {block.isError && <p className="t-sans-14 text-foreground">{t(lang, 'error.generic')}</p>}
+        </div>
+      )}
       {issues.length > 2 && (
         <button
           type="button"
@@ -287,7 +305,7 @@ export function HoldSection({ ticket, lang }: { ticket: TicketDetail; lang: Lang
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-card bg-card p-5">
       <SectionHeading id={id}>{t(lang, 'board.holdTitle')}</SectionHeading>
-      <UnitHolds holds={ticket.unit_holds} lang={lang} />
+      <UnitHolds holds={ticket.unit_holds} lang={lang} guestOwnerId={ticket.guest_owner_id} />
     </section>
   )
 }

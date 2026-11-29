@@ -32,14 +32,20 @@ def decision(
     }
 
 
-async def turn(db, llm, playbook, text, now):
+async def turn(db, llm, playbook, text, now, ticket_id=None):
     return await handle_guest_message(
-        db, llm=llm, playbook=playbook, reservation_id=RSV, text=text, now=now
+        db, llm=llm, playbook=playbook, reservation_id=RSV, text=text, now=now, ticket_id=ticket_id
     )
 
 
 async def ticket_count(db) -> int:
-    return (await db.execute(select(func.count()).select_from(Ticket))).scalar_one()
+    """Guest tickets only: the unit fix child an auto-hold opens is not a guest ticket."""
+    stmt = (
+        select(func.count())
+        .select_from(Ticket)
+        .where(func.coalesce(Ticket.case_type, "") != "unit_fix")
+    )
+    return (await db.execute(stmt)).scalar_one()
 
 
 async def test_same_problem_reuses_one_ticket(db, directory, playbook, now):
@@ -63,7 +69,8 @@ async def test_same_problem_reuses_one_ticket(db, directory, playbook, now):
     assert await ticket_count(db) == 1
     ticket = await db.get(Ticket, first.ticket_ids[0])
     assert ticket.conversation_id == first.conversation_id
-    assert ticket.state == {"what": "Hot water is off.", "why": "Guest cannot shower."}
+    assert ticket.state["what"] == "Hot water is off."
+    assert ticket.state["why"] == "Guest cannot shower."
 
 
 async def test_different_problem_opens_second_ticket(db, directory, playbook, now):
@@ -126,13 +133,54 @@ async def test_emergency_skips_model_and_goes_to_a_person(db, directory, playboo
 
 
 async def test_human_owned_conversation_gets_no_agent_reply(db, directory, playbook, now):
-    llm = FakeLLM([decision("new_issue", "pests", summary="Pests")])
-    await turn(db, llm, playbook, "There is a fire in the kitchen!", now)
+    llm = FakeLLM([decision("noise")])
+    first = await turn(db, llm, playbook, "There is a fire in the kitchen!", now)
     tickets_before = await ticket_count(db)
 
-    result = await turn(db, llm, playbook, "Thanks, is anyone coming?", now)
+    result = await turn(
+        db, llm, playbook, "Thanks, is anyone coming?", now, ticket_id=first.ticket_id
+    )
 
     assert result.reply is None
-    assert result.ticket_ids == []
-    assert llm.calls == []
+    assert result.ticket_ids == []  # small talk changes no case
+    assert len(llm.calls) == 1  # the agent reads the chat even while a person owns it
     assert await ticket_count(db) == tickets_before
+
+
+async def test_guest_saying_it_is_fixed_in_a_human_owned_chat_proposes_the_close(
+    db, directory, playbook, now
+):
+    from app.adapters.db.models import Conversation
+    from app.domain.enums import TicketStatus
+    from tests.fakes import RecordingNotifier
+
+    llm = FakeLLM(
+        [
+            decision("needs_human", "house_info", summary="Asks about the coffee machine"),
+            decision("resolution_signal", "house_info", summary="Guest says it is solved"),
+        ]
+    )
+    first = await turn(db, llm, playbook, "How does the coffee machine work?", now)
+    conversation = await db.get(Conversation, first.conversation_id)
+    conversation.owner = ConversationOwner.human  # a colleague took the chat over
+    await db.commit()
+
+    notifier = RecordingNotifier()
+    result = await handle_guest_message(
+        db,
+        llm=llm,
+        playbook=playbook,
+        reservation_id=RSV,
+        text="Found it myself, all good, thanks!",
+        now=now,
+        ticket_id=first.ticket_id,
+        notifier=notifier,
+    )
+
+    assert result.reply is None  # the person talks, the agent stays silent
+    ticket = await db.get(Ticket, first.ticket_id)
+    assert (
+        ticket.status is TicketStatus.close_proposed
+    )  # house_info is one the agent may resolve alone; with a person on the chat it only proposes
+    await db.refresh(conversation)
+    assert conversation.owner == ConversationOwner.human  # no ownership change

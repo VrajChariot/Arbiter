@@ -6,5 +6,5 @@ import { useMe } from './useMe'
 export function HomeRedirect() {
   const { data: me, isPending } = useMe()
   if (isPending) return <Skeleton className="m-6 h-10" />
-  return <Navigate to={me ? roleHome(me.role) : '/login'} replace />
+  return <Navigate to={me ? roleHome() : '/login'} replace />
 }

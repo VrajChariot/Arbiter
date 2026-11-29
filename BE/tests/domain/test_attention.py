@@ -1,4 +1,4 @@
-from app.domain.attention import AttentionFacts, in_queue, score_attention
+from app.domain.attention import AttentionFacts, score_attention
 from app.domain.enums import Priority
 
 
@@ -38,8 +38,3 @@ def test_playbook_escalation_reason_scores_higher_than_plain_reason():
     plain = score_attention(facts(attention_reason="Guest waiting"))
     escalated = score_attention(facts(attention_reason="Playbook escalation rule"))
     assert escalated.score > plain.score
-
-
-def test_quiet_conversation_is_not_in_queue():
-    assert not in_queue(facts())
-    assert in_queue(facts(has_open_ticket=True))

@@ -1,13 +1,10 @@
-import uuid
-
 import sqlalchemy as sa
 
 from app.adapters.arbio_import import import_arbio, load_arbio
 from app.adapters.arbio_people import staff_from_people
-from app.adapters.db.models import Reservation, TaskRow, Ticket, User
+from app.adapters.db.models import Reservation, Ticket, User
 from app.auth.passwords import hash_password
 from app.cli import apply_staff
-from app.domain.enums import TaskStatus
 from app.use_cases.guest_links import issue_guest_link
 
 RSV = "rsv-3eeb36b503f1"
@@ -27,7 +24,7 @@ async def test_hold_lifecycle_and_availability(client, db):
     # A guest message creates a ticket for the reservation's unit
     assert (await client.post("/api/auth/guest/exchange", json={"token": token})).status_code == 200
     msg = await client.post(
-        "/api/guest/messages", json={"text": "I have chest pain and can't breathe"}
+        "/api/guest/requests", json={"text": "I have chest pain and can't breathe"}
     )
     assert msg.status_code == 200
     ticket_id = (await db.execute(sa.select(Ticket.id))).scalars().first()
@@ -37,6 +34,10 @@ async def test_hold_lifecycle_and_availability(client, db):
 
     # Lena may release holds: give her the property team (test setup only)
     await db.execute(sa.update(User).where(User.email == EMAIL).values(team="property_management"))
+    lena_id = (await db.execute(sa.select(User.id).where(User.email == EMAIL))).scalar_one()
+    await db.execute(
+        sa.update(Ticket).where(Ticket.id == ticket_id).values(guest_owner_user_id=lena_id)
+    )
     await db.commit()
     login = await client.post("/api/auth/login", json={"email": EMAIL, "password": PASS})
     assert login.status_code == 200
@@ -63,18 +64,6 @@ async def test_hold_lifecycle_and_availability(client, db):
 
     blank = await client.post(f"/api/unit-holds/{hold['id']}/release", json={"note": "   "})
     assert blank.status_code == 422
-
-    if hold["task_id"] is not None:
-        early = await client.post(
-            f"/api/unit-holds/{hold['id']}/release", json={"note": "too early"}
-        )
-        assert early.status_code == 409
-        await db.execute(
-            sa.update(TaskRow)
-            .where(TaskRow.id == uuid.UUID(hold["task_id"]))
-            .values(status=TaskStatus.done)
-        )
-        await db.commit()
 
     released = await client.post(
         f"/api/unit-holds/{hold['id']}/release", json={"note": "Leak fixed, unit dry"}

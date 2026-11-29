@@ -36,6 +36,7 @@ from app.domain.enums import (
 from app.domain.events import Analysis, EventKind, NormalizedEvent
 from app.domain.playbook import Playbook
 from app.domain.reconcile import reconcile
+from app.use_cases import agent_context
 
 NOTE_KINDS = ("nudge", "handback")
 
@@ -64,16 +65,6 @@ async def lock_conversation(db: AsyncSession, conversation_id: uuid.UUID) -> Con
     if conversation is None:
         raise ConsoleNotFound
     return conversation
-
-
-async def _open_tickets(db: AsyncSession, conversation_id: uuid.UUID) -> list[Ticket]:
-    rows = await db.execute(
-        sa.select(Ticket)
-        .where(Ticket.conversation_id == conversation_id)
-        .where(Ticket.status.notin_(list(CLOSED_STATUSES)))
-        .order_by(Ticket.number)
-    )
-    return list(rows.scalars().all())
 
 
 async def _owner_name(db: AsyncSession, conversation: Conversation) -> str | None:
@@ -112,23 +103,27 @@ async def takeover(
 
 
 async def release(
-    db: AsyncSession, conversation_id: uuid.UUID, me: StaffMe, now: datetime
+    db: AsyncSession, conversation_id: uuid.UUID, me: StaffMe, note: str, now: datetime
 ) -> OwnershipResult:
     conversation = await lock_conversation(db, conversation_id)
     if conversation.owner_user_id != me.id:
         raise ConsoleConflict("Only the owner can hand the conversation back")
     conversation.owner = ConversationOwner.agent
     conversation.owner_user_id = None
-    note = await _private_note(
-        db, conversation_id, f"{me.name} handed back to the agent", now, "handback"
-    )
-    return OwnershipResult(conversation, [note], None)
+    text = f"{me.name} handed back to the agent"
+    if note:
+        text += f": {note}"
+    saved = await _private_note(db, conversation_id, text, now, "handback")
+    return OwnershipResult(conversation, [saved], None)
 
 
 async def nudge(
     db: AsyncSession, conversation_id: uuid.UUID, me: StaffMe, text: str, now: datetime
 ) -> OwnershipResult:
     conversation = await lock_conversation(db, conversation_id)
+    if conversation.owner == ConversationOwner.human and conversation.owner_user_id != me.id:
+        name = await _owner_name(db, conversation)
+        raise ConsoleConflict(f"Already handled by {name or 'a colleague'}")
     note = await _private_note(db, conversation_id, text, now, "nudge")
     return OwnershipResult(conversation, [note], await _owner_name(db, conversation))
 
@@ -206,7 +201,7 @@ async def _record_suggestion_outcome(
 
 async def send_human(
     db: AsyncSession,
-    conversation_id: uuid.UUID,
+    ticket: Ticket,
     me: StaffMe,
     body: HumanMessageBody,
     now: datetime,
@@ -216,6 +211,9 @@ async def send_human(
 
     Returns the stored message and the channel it should go out on.
     """
+    if ticket.conversation_id is None:
+        raise ConsoleNotFound
+    conversation_id = ticket.conversation_id
     conversation = await lock_conversation(db, conversation_id)
     if conversation.owner != ConversationOwner.human or conversation.owner_user_id != me.id:
         raise ConsoleConflict("Take over the conversation before replying")
@@ -228,19 +226,26 @@ async def send_human(
         at=now,
         llm_meta={"channel": channel, "by": str(me.id)},
     )
-    tickets = await _open_tickets(db, conversation_id)
-    await _record_suggestion_outcome(db, conversation_id, body, now, me, tickets)
+    if body.learn is not None:
+        unit = await agent_context.ticket_unit(db, ticket.id)
+        if unit is None:
+            raise ConsoleConflict("This ticket has no apartment to save an answer for")
+        await agent_context.learn_from_reply(
+            db, ticket=ticket, unit_id=unit.id, learn=body.learn, user_id=me.id, now=now
+        )
+    open_tickets = [ticket] if ticket.status not in CLOSED_STATUSES else []
+    await _record_suggestion_outcome(db, conversation_id, body, now, me, open_tickets)
 
     store = PostgresTicketStore(db)
-    for ticket in tickets:
-        case = await store.get_case(ticket.id)
+    for open_ticket in open_tickets:
+        case = await store.get_case(open_ticket.id)
         event = NormalizedEvent(
             at=now,
             kind=EventKind.outbound_message,
             source=me.name,
             text=body.text,
             actor_ref=str(me.id),
-            ticket_id=ticket.id,
+            ticket_id=open_ticket.id,
         )
         analysis = Analysis(category="status_update", summary=body.text)
         commands = reconcile(event, analysis, [case] if case else [], playbook, now)

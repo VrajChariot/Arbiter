@@ -1,5 +1,4 @@
 import pytest
-from sqlalchemy import func, select
 
 from app.adapters.arbio_import import import_arbio, load_arbio
 from app.adapters.db.models import Conversation, Ticket
@@ -80,10 +79,10 @@ async def test_repeated_model_failures_use_one_case_and_hand_over_once(
 ):
     llm = FakeLLM([LLMError("timeout")])
     first = await turn(db, llm, playbook, "The shower leaks", now)
-    second = await turn(db, llm, playbook, "Hello? Anyone there?", now)
+    second = await turn(db, llm, playbook, "Hello? Anyone there?", now, ticket_id=first.ticket_id)
     assert second.reply is None  # a person owns it now, the agent stays silent
     assert await ticket_count(db) == 1
-    assert len(llm.calls) == 1
+    assert len(llm.calls) == 2  # the agent still reads the chat silently; the call failed
     conversation = await db.get(Conversation, first.conversation_id)
     assert conversation.owner == ConversationOwner.human
 
@@ -128,8 +127,7 @@ async def test_a_status_update_for_a_case_type_without_an_open_case_is_not_dropp
     )
     await turn(db, llm, playbook, "Heating is off", now)
     await turn(db, llm, playbook, "And the wifi does not work", now)
-    count = (await db.execute(select(func.count()).select_from(Ticket))).scalar_one()
-    assert count == 2
+    assert await ticket_count(db) == 2
 
 
 async def test_guest_text_reaches_the_model_fenced_as_data(db, directory, playbook, now):

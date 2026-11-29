@@ -184,23 +184,16 @@ class Replayer:
         """Replays the history before the snapshot. Returns the number of history messages, or
         None when the reservation already has a conversation with messages."""
         async with self.sessions() as db:
-            conversation = (
+            count = (
                 await db.execute(
-                    sa.select(Conversation).where(
-                        Conversation.reservation_id == self.situation.reservation_id
-                    )
+                    sa.select(sa.func.count())
+                    .select_from(Message)
+                    .join(Conversation, Conversation.id == Message.conversation_id)
+                    .where(Conversation.reservation_id == self.situation.reservation_id)
                 )
-            ).scalar_one_or_none()
-            if conversation is not None:
-                count = (
-                    await db.execute(
-                        sa.select(sa.func.count())
-                        .select_from(Message)
-                        .where(Message.conversation_id == conversation.id)
-                    )
-                ).scalar_one()
-                if count:
-                    return None
+            ).scalar_one()
+            if count:
+                return None
         history = _history(self.situation.reservation_id, data_dir)
         snapshot = snapshot_at(data_dir)
         for item in history:
@@ -218,9 +211,13 @@ class Replayer:
                         now=item["at"],
                     )
                 else:
-                    conversation = await chat_repo.ensure_conversation(
-                        db, self.situation.reservation_id, "en", item["at"]
+                    conversation = await chat_repo.latest_ticket_conversation(
+                        db, self.situation.reservation_id
                     )
+                    if conversation is None:
+                        conversation = await chat_repo.create_conversation(
+                            db, self.situation.reservation_id, "en", item["at"]
+                        )
                     await chat_repo.add_message(
                         db,
                         conversation_id=conversation.id,

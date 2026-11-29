@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ApproveOutboundData, ApproveOutboundErrors, ApproveOutboundResponses, CloseUnitData, CloseUnitErrors, CloseUnitResponses, ConfirmTicketCloseData, ConfirmTicketCloseErrors, ConfirmTicketCloseResponses, ConsoleQueueData, ConsoleQueueResponses, ConversationContextData, ConversationContextErrors, ConversationContextResponses, DemoAdvanceData, DemoAdvanceErrors, DemoAdvanceResponses, DemoSetClockData, DemoSetClockErrors, DemoSetClockResponses, DemoStateData, DemoStateResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetFieldTaskData, GetFieldTaskErrors, GetFieldTaskResponses, GetPlaybookData, GetPlaybookResponses, GetTicketData, GetTicketErrors, GetTicketResponses, GuestConversationData, GuestConversationResponses, GuestExchangeData, GuestExchangeErrors, GuestExchangeResponses, GuestLogoutData, GuestLogoutResponses, GuestMeData, GuestMeResponses, HealthData, HealthResponses, IssueGuestLinkData, IssueGuestLinkErrors, IssueGuestLinkResponses, ListNotificationsData, ListNotificationsResponses, ListOutboundData, ListOutboundErrors, ListOutboundResponses, ListStaffData, ListStaffResponses, ListTicketsData, ListTicketsResponses, ListUnitHoldsData, ListUnitHoldsErrors, ListUnitHoldsResponses, ListUnitReservationsData, ListUnitReservationsErrors, ListUnitReservationsResponses, ListUnitsData, ListUnitsResponses, LoginData, LoginErrors, LoginResponses, LoginVerifyData, LoginVerifyErrors, LoginVerifyResponses, LogoutData, LogoutResponses, MeData, MeResponses, MetricsSummaryData, MetricsSummaryResponses, NudgeAgentData, NudgeAgentErrors, NudgeAgentResponses, PlaceUnitHoldData, PlaceUnitHoldErrors, PlaceUnitHoldResponses, ProposeHoldReleaseData, ProposeHoldReleaseErrors, ProposeHoldReleaseResponses, ReadNotificationData, ReadNotificationErrors, ReadNotificationResponses, RejectOutboundData, RejectOutboundErrors, RejectOutboundResponses, RejectTicketCloseData, RejectTicketCloseErrors, RejectTicketCloseResponses, ReleaseData, ReleaseErrors, ReleaseResponses, ReleaseUnitHoldData, ReleaseUnitHoldErrors, ReleaseUnitHoldResponses, ReplyFieldTaskData, ReplyFieldTaskErrors, ReplyFieldTaskResponses, SendGuestMessageData, SendGuestMessageErrors, SendGuestMessageResponses, SendHumanMessageData, SendHumanMessageErrors, SendHumanMessageResponses, SimulateFieldReplyData, SimulateFieldReplyErrors, SimulateFieldReplyResponses, TakeoverData, TakeoverErrors, TakeoverResponses, UnitAvailabilityData, UnitAvailabilityErrors, UnitAvailabilityResponses, UpdateTaskData, UpdateTaskErrors, UpdateTaskResponses, UpdateTicketData, UpdateTicketErrors, UpdateTicketResponses, VoiceTokenData, VoiceTokenResponses } from './types.gen';
+import type { ApproveOutboundData, ApproveOutboundErrors, ApproveOutboundResponses, CloseUnitData, CloseUnitErrors, CloseUnitResponses, ConfirmFixData, ConfirmFixErrors, ConfirmFixResponses, ConfirmTicketCloseData, ConfirmTicketCloseErrors, ConfirmTicketCloseResponses, DeleteUnitKnowledgeData, DeleteUnitKnowledgeErrors, DeleteUnitKnowledgeResponses, DemoAdvanceData, DemoAdvanceErrors, DemoAdvanceResponses, DemoSetClockData, DemoSetClockErrors, DemoSetClockResponses, DemoStateData, DemoStateResponses, GetAgentContextData, GetAgentContextErrors, GetAgentContextResponses, GetFieldTaskData, GetFieldTaskErrors, GetFieldTaskResponses, GetFixRequestData, GetFixRequestErrors, GetFixRequestResponses, GetPlaybookData, GetPlaybookResponses, GetTicketConversationData, GetTicketConversationErrors, GetTicketConversationResponses, GetTicketData, GetTicketErrors, GetTicketResponses, GuestBookingData, GuestBookingResponses, GuestCommsLoadData, GuestCommsLoadResponses, GuestDemoAccountsData, GuestDemoAccountsResponses, GuestDemoLoginData, GuestDemoLoginErrors, GuestDemoLoginResponses, GuestExchangeData, GuestExchangeErrors, GuestExchangeResponses, GuestLogoutData, GuestLogoutResponses, GuestMeData, GuestMeResponses, GuestTicketData, GuestTicketErrors, GuestTicketResponses, GuestTicketsData, GuestTicketsResponses, HandBackTicketData, HandBackTicketErrors, HandBackTicketResponses, HealthData, HealthResponses, IssueGuestLinkData, IssueGuestLinkErrors, IssueGuestLinkResponses, ListNotificationsData, ListNotificationsResponses, ListOutboundData, ListOutboundErrors, ListOutboundResponses, ListStaffData, ListStaffResponses, ListTicketsData, ListTicketsResponses, ListUnitHoldsData, ListUnitHoldsErrors, ListUnitHoldsResponses, ListUnitKnowledgeData, ListUnitKnowledgeErrors, ListUnitKnowledgeResponses, ListUnitReservationsData, ListUnitReservationsErrors, ListUnitReservationsResponses, ListUnitsData, ListUnitsResponses, LoginData, LoginErrors, LoginResponses, LoginVerifyData, LoginVerifyErrors, LoginVerifyResponses, LogoutData, LogoutResponses, MeData, MeResponses, MetricsSummaryData, MetricsSummaryResponses, PlaceUnitHoldData, PlaceUnitHoldErrors, PlaceUnitHoldResponses, ProposeHoldReleaseData, ProposeHoldReleaseErrors, ProposeHoldReleaseResponses, ReadNotificationData, ReadNotificationErrors, ReadNotificationResponses, RejectOutboundData, RejectOutboundErrors, RejectOutboundResponses, RejectTicketCloseData, RejectTicketCloseErrors, RejectTicketCloseResponses, ReleaseUnitHoldData, ReleaseUnitHoldErrors, ReleaseUnitHoldResponses, ReplyFieldTaskData, ReplyFieldTaskErrors, ReplyFieldTaskResponses, ReportFixPendingData, ReportFixPendingErrors, ReportFixPendingResponses, SendGuestTicketMessageData, SendGuestTicketMessageErrors, SendGuestTicketMessageResponses, SendTicketMessageData, SendTicketMessageErrors, SendTicketMessageResponses, SimulateFieldReplyData, SimulateFieldReplyErrors, SimulateFieldReplyResponses, StartGuestRequestData, StartGuestRequestErrors, StartGuestRequestResponses, SteerAgentData, SteerAgentErrors, SteerAgentResponses, TakeoverTicketData, TakeoverTicketErrors, TakeoverTicketResponses, UnitAvailabilityData, UnitAvailabilityErrors, UnitAvailabilityResponses, UpdateAgentContextData, UpdateAgentContextErrors, UpdateAgentContextResponses, UpdateTaskData, UpdateTaskErrors, UpdateTaskResponses, UpdateTicketData, UpdateTicketErrors, UpdateTicketResponses, UpdateUnitKnowledgeData, UpdateUnitKnowledgeErrors, UpdateUnitKnowledgeResponses, VoiceTokenData, VoiceTokenResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -53,6 +53,23 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
 export const me = <ThrowOnError extends boolean = false>(options?: Options<MeData, ThrowOnError>): RequestResult<MeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<MeResponses, unknown, ThrowOnError>({ url: '/api/auth/me', ...options });
 
 /**
+ * Guest Demo Accounts
+ */
+export const guestDemoAccounts = <ThrowOnError extends boolean = false>(options?: Options<GuestDemoAccountsData, ThrowOnError>): RequestResult<GuestDemoAccountsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GuestDemoAccountsResponses, unknown, ThrowOnError>({ url: '/api/auth/guest/demo-accounts', ...options });
+
+/**
+ * Guest Demo Login
+ */
+export const guestDemoLogin = <ThrowOnError extends boolean = false>(options: Options<GuestDemoLoginData, ThrowOnError>): RequestResult<GuestDemoLoginResponses, GuestDemoLoginErrors, ThrowOnError> => (options.client ?? client).post<GuestDemoLoginResponses, GuestDemoLoginErrors, ThrowOnError>({
+    url: '/api/auth/guest/demo-login',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Guest Exchange
  */
 export const guestExchange = <ThrowOnError extends boolean = false>(options: Options<GuestExchangeData, ThrowOnError>): RequestResult<GuestExchangeResponses, GuestExchangeErrors, ThrowOnError> => (options.client ?? client).post<GuestExchangeResponses, GuestExchangeErrors, ThrowOnError>({
@@ -85,15 +102,37 @@ export const issueGuestLink = <ThrowOnError extends boolean = false>(options: Op
 export const getPlaybook = <ThrowOnError extends boolean = false>(options?: Options<GetPlaybookData, ThrowOnError>): RequestResult<GetPlaybookResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetPlaybookResponses, unknown, ThrowOnError>({ url: '/api/playbook', ...options });
 
 /**
- * Guest Conversation
+ * Guest Booking
  */
-export const guestConversation = <ThrowOnError extends boolean = false>(options?: Options<GuestConversationData, ThrowOnError>): RequestResult<GuestConversationResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GuestConversationResponses, unknown, ThrowOnError>({ url: '/api/guest/conversation', ...options });
+export const guestBooking = <ThrowOnError extends boolean = false>(options?: Options<GuestBookingData, ThrowOnError>): RequestResult<GuestBookingResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GuestBookingResponses, unknown, ThrowOnError>({ url: '/api/guest/booking', ...options });
 
 /**
- * Send Guest Message
+ * Guest Tickets
  */
-export const sendGuestMessage = <ThrowOnError extends boolean = false>(options: Options<SendGuestMessageData, ThrowOnError>): RequestResult<SendGuestMessageResponses, SendGuestMessageErrors, ThrowOnError> => (options.client ?? client).post<SendGuestMessageResponses, SendGuestMessageErrors, ThrowOnError>({
-    url: '/api/guest/messages',
+export const guestTickets = <ThrowOnError extends boolean = false>(options?: Options<GuestTicketsData, ThrowOnError>): RequestResult<GuestTicketsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GuestTicketsResponses, unknown, ThrowOnError>({ url: '/api/guest/tickets', ...options });
+
+/**
+ * Guest Ticket
+ */
+export const guestTicket = <ThrowOnError extends boolean = false>(options: Options<GuestTicketData, ThrowOnError>): RequestResult<GuestTicketResponses, GuestTicketErrors, ThrowOnError> => (options.client ?? client).get<GuestTicketResponses, GuestTicketErrors, ThrowOnError>({ url: '/api/guest/tickets/{ticket_id}', ...options });
+
+/**
+ * Send Guest Ticket Message
+ */
+export const sendGuestTicketMessage = <ThrowOnError extends boolean = false>(options: Options<SendGuestTicketMessageData, ThrowOnError>): RequestResult<SendGuestTicketMessageResponses, SendGuestTicketMessageErrors, ThrowOnError> => (options.client ?? client).post<SendGuestTicketMessageResponses, SendGuestTicketMessageErrors, ThrowOnError>({
+    url: '/api/guest/tickets/{ticket_id}/messages',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Start Guest Request
+ */
+export const startGuestRequest = <ThrowOnError extends boolean = false>(options: Options<StartGuestRequestData, ThrowOnError>): RequestResult<StartGuestRequestResponses, StartGuestRequestErrors, ThrowOnError> => (options.client ?? client).post<StartGuestRequestResponses, StartGuestRequestErrors, ThrowOnError>({
+    url: '/api/guest/requests',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -198,6 +237,13 @@ export const replyFieldTask = <ThrowOnError extends boolean = false>(options: Op
  * Staff and field users for the board filters and the assignee picker.
  */
 export const listStaff = <ThrowOnError extends boolean = false>(options?: Options<ListStaffData, ThrowOnError>): RequestResult<ListStaffResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListStaffResponses, unknown, ThrowOnError>({ url: '/api/staff', ...options });
+
+/**
+ * Guest Comms Load
+ *
+ * Open tickets per guest-communication specialist, for the manager's team-load strip.
+ */
+export const guestCommsLoad = <ThrowOnError extends boolean = false>(options?: Options<GuestCommsLoadData, ThrowOnError>): RequestResult<GuestCommsLoadResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GuestCommsLoadResponses, unknown, ThrowOnError>({ url: '/api/staff/guest-comms-load', ...options });
 
 /**
  * List Notifications
@@ -332,35 +378,20 @@ export const demoAdvance = <ThrowOnError extends boolean = false>(options: Optio
 export const voiceToken = <ThrowOnError extends boolean = false>(options?: Options<VoiceTokenData, ThrowOnError>): RequestResult<VoiceTokenResponses, unknown, ThrowOnError> => (options?.client ?? client).post<VoiceTokenResponses, unknown, ThrowOnError>({ url: '/api/voice/token', ...options });
 
 /**
- * Console Queue
+ * Get Ticket Conversation
  */
-export const consoleQueue = <ThrowOnError extends boolean = false>(options?: Options<ConsoleQueueData, ThrowOnError>): RequestResult<ConsoleQueueResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ConsoleQueueResponses, unknown, ThrowOnError>({ url: '/api/console/queue', ...options });
+export const getTicketConversation = <ThrowOnError extends boolean = false>(options: Options<GetTicketConversationData, ThrowOnError>): RequestResult<GetTicketConversationResponses, GetTicketConversationErrors, ThrowOnError> => (options.client ?? client).get<GetTicketConversationResponses, GetTicketConversationErrors, ThrowOnError>({ url: '/api/tickets/{ticket_id}/conversation', ...options });
 
 /**
- * Get Conversation
+ * Takeover Ticket
  */
-export const getConversation = <ThrowOnError extends boolean = false>(options: Options<GetConversationData, ThrowOnError>): RequestResult<GetConversationResponses, GetConversationErrors, ThrowOnError> => (options.client ?? client).get<GetConversationResponses, GetConversationErrors, ThrowOnError>({ url: '/api/conversations/{conversation_id}', ...options });
+export const takeoverTicket = <ThrowOnError extends boolean = false>(options: Options<TakeoverTicketData, ThrowOnError>): RequestResult<TakeoverTicketResponses, TakeoverTicketErrors, ThrowOnError> => (options.client ?? client).post<TakeoverTicketResponses, TakeoverTicketErrors, ThrowOnError>({ url: '/api/tickets/{ticket_id}/takeover', ...options });
 
 /**
- * Conversation Context
+ * Hand Back Ticket
  */
-export const conversationContext = <ThrowOnError extends boolean = false>(options: Options<ConversationContextData, ThrowOnError>): RequestResult<ConversationContextResponses, ConversationContextErrors, ThrowOnError> => (options.client ?? client).get<ConversationContextResponses, ConversationContextErrors, ThrowOnError>({ url: '/api/conversations/{conversation_id}/context', ...options });
-
-/**
- * Takeover
- */
-export const takeover = <ThrowOnError extends boolean = false>(options: Options<TakeoverData, ThrowOnError>): RequestResult<TakeoverResponses, TakeoverErrors, ThrowOnError> => (options.client ?? client).post<TakeoverResponses, TakeoverErrors, ThrowOnError>({ url: '/api/conversations/{conversation_id}/takeover', ...options });
-
-/**
- * Release
- */
-export const release = <ThrowOnError extends boolean = false>(options: Options<ReleaseData, ThrowOnError>): RequestResult<ReleaseResponses, ReleaseErrors, ThrowOnError> => (options.client ?? client).post<ReleaseResponses, ReleaseErrors, ThrowOnError>({ url: '/api/conversations/{conversation_id}/release', ...options });
-
-/**
- * Nudge Agent
- */
-export const nudgeAgent = <ThrowOnError extends boolean = false>(options: Options<NudgeAgentData, ThrowOnError>): RequestResult<NudgeAgentResponses, NudgeAgentErrors, ThrowOnError> => (options.client ?? client).post<NudgeAgentResponses, NudgeAgentErrors, ThrowOnError>({
-    url: '/api/conversations/{conversation_id}/nudge',
+export const handBackTicket = <ThrowOnError extends boolean = false>(options: Options<HandBackTicketData, ThrowOnError>): RequestResult<HandBackTicketResponses, HandBackTicketErrors, ThrowOnError> => (options.client ?? client).post<HandBackTicketResponses, HandBackTicketErrors, ThrowOnError>({
+    url: '/api/tickets/{ticket_id}/hand-back',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -369,10 +400,90 @@ export const nudgeAgent = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Send Human Message
+ * Steer Agent
  */
-export const sendHumanMessage = <ThrowOnError extends boolean = false>(options: Options<SendHumanMessageData, ThrowOnError>): RequestResult<SendHumanMessageResponses, SendHumanMessageErrors, ThrowOnError> => (options.client ?? client).post<SendHumanMessageResponses, SendHumanMessageErrors, ThrowOnError>({
-    url: '/api/conversations/{conversation_id}/messages',
+export const steerAgent = <ThrowOnError extends boolean = false>(options: Options<SteerAgentData, ThrowOnError>): RequestResult<SteerAgentResponses, SteerAgentErrors, ThrowOnError> => (options.client ?? client).post<SteerAgentResponses, SteerAgentErrors, ThrowOnError>({
+    url: '/api/tickets/{ticket_id}/steer',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send Ticket Message
+ */
+export const sendTicketMessage = <ThrowOnError extends boolean = false>(options: Options<SendTicketMessageData, ThrowOnError>): RequestResult<SendTicketMessageResponses, SendTicketMessageErrors, ThrowOnError> => (options.client ?? client).post<SendTicketMessageResponses, SendTicketMessageErrors, ThrowOnError>({
+    url: '/api/tickets/{ticket_id}/messages',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Agent Context
+ */
+export const getAgentContext = <ThrowOnError extends boolean = false>(options: Options<GetAgentContextData, ThrowOnError>): RequestResult<GetAgentContextResponses, GetAgentContextErrors, ThrowOnError> => (options.client ?? client).get<GetAgentContextResponses, GetAgentContextErrors, ThrowOnError>({ url: '/api/tickets/{ticket_id}/agent-context', ...options });
+
+/**
+ * Update Agent Context
+ */
+export const updateAgentContext = <ThrowOnError extends boolean = false>(options: Options<UpdateAgentContextData, ThrowOnError>): RequestResult<UpdateAgentContextResponses, UpdateAgentContextErrors, ThrowOnError> => (options.client ?? client).put<UpdateAgentContextResponses, UpdateAgentContextErrors, ThrowOnError>({
+    url: '/api/tickets/{ticket_id}/agent-context',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Unit Knowledge
+ */
+export const listUnitKnowledge = <ThrowOnError extends boolean = false>(options: Options<ListUnitKnowledgeData, ThrowOnError>): RequestResult<ListUnitKnowledgeResponses, ListUnitKnowledgeErrors, ThrowOnError> => (options.client ?? client).get<ListUnitKnowledgeResponses, ListUnitKnowledgeErrors, ThrowOnError>({ url: '/api/units/{unit_id}/knowledge', ...options });
+
+/**
+ * Delete Unit Knowledge
+ */
+export const deleteUnitKnowledge = <ThrowOnError extends boolean = false>(options: Options<DeleteUnitKnowledgeData, ThrowOnError>): RequestResult<DeleteUnitKnowledgeResponses, DeleteUnitKnowledgeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUnitKnowledgeResponses, DeleteUnitKnowledgeErrors, ThrowOnError>({ url: '/api/unit-knowledge/{knowledge_id}', ...options });
+
+/**
+ * Update Unit Knowledge
+ */
+export const updateUnitKnowledge = <ThrowOnError extends boolean = false>(options: Options<UpdateUnitKnowledgeData, ThrowOnError>): RequestResult<UpdateUnitKnowledgeResponses, UpdateUnitKnowledgeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUnitKnowledgeResponses, UpdateUnitKnowledgeErrors, ThrowOnError>({
+    url: '/api/unit-knowledge/{knowledge_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Fix Request
+ */
+export const getFixRequest = <ThrowOnError extends boolean = false>(options: Options<GetFixRequestData, ThrowOnError>): RequestResult<GetFixRequestResponses, GetFixRequestErrors, ThrowOnError> => (options.client ?? client).get<GetFixRequestResponses, GetFixRequestErrors, ThrowOnError>({ url: '/api/fix/{token}', ...options });
+
+/**
+ * Confirm Fix
+ */
+export const confirmFix = <ThrowOnError extends boolean = false>(options: Options<ConfirmFixData, ThrowOnError>): RequestResult<ConfirmFixResponses, ConfirmFixErrors, ThrowOnError> => (options.client ?? client).post<ConfirmFixResponses, ConfirmFixErrors, ThrowOnError>({
+    url: '/api/fix/{token}/confirm',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Report Fix Pending
+ */
+export const reportFixPending = <ThrowOnError extends boolean = false>(options: Options<ReportFixPendingData, ThrowOnError>): RequestResult<ReportFixPendingResponses, ReportFixPendingErrors, ThrowOnError> => (options.client ?? client).post<ReportFixPendingResponses, ReportFixPendingErrors, ThrowOnError>({
+    url: '/api/fix/{token}/not-yet',
     ...options,
     headers: {
         'Content-Type': 'application/json',

@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatusCard } from '@/components/status-card'
 import { isUnauthorized } from '@/lib/api'
 import { t } from '@/lib/i18n'
-import { homeLabel, roleHome } from './roles'
+import { roleHome } from './roles'
 import { StaffShell } from './StaffShell'
 import { useMe } from './useMe'
 
@@ -52,8 +52,8 @@ export function RequireStaff({ roles }: { roles: Role[] }) {
         <Outlet />
       ) : (
         <StatusCard title={t('en', 'forbidden')} role="alert" embedded>
-          <Button variant="secondary" onClick={() => navigate(roleHome(me.role))}>
-            {t('en', 'goTo', { home: homeLabel(me.role) })}
+          <Button variant="secondary" onClick={() => navigate(roleHome())}>
+            {t('en', 'goTo', { home: t('en', 'nav.tickets') })}
           </Button>
         </StatusCard>
       )}

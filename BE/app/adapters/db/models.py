@@ -141,10 +141,19 @@ class Ticket(Base):
     """The case (display `ARB-{number}`)."""
 
     __tablename__ = "tickets"
+    __table_args__ = (
+        sa.Index(
+            "uq_tickets_conversation_id",
+            "conversation_id",
+            unique=True,
+            postgresql_where=sa.text("conversation_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     number: Mapped[int] = mapped_column(sa.Integer, sa.Identity(), unique=True)
     title: Mapped[str] = mapped_column(sa.Text)
+    guest_title: Mapped[str | None] = mapped_column(sa.Text)
     case_type: Mapped[str | None] = mapped_column(sa.Text)
     scope: Mapped[Scope] = mapped_column(_enum(Scope))
     status: Mapped[TicketStatus] = mapped_column(_enum(TicketStatus))
@@ -159,7 +168,9 @@ class Ticket(Base):
     conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("conversations.id")
     )  # FK added with conversations
-    guest_owner_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    guest_owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id"), index=True
+    )
     fix_confirmed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     guest_informed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
@@ -169,6 +180,9 @@ class Ticket(Base):
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
     closed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    agent_notes: Mapped[str | None] = mapped_column(sa.Text)
+    context_edited_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    context_edited_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
 class TicketReservation(Base):
@@ -264,12 +278,15 @@ class UnitHold(Base):
 
 
 class Conversation(Base):
-    """One guest conversation per reservation (the guest chat thread)."""
+    """One guest thread; bound to at most one ticket (`tickets.conversation_id`).
+
+    A thread without a ticket is a draft.
+    """
 
     __tablename__ = "conversations"
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
-    reservation_id: Mapped[str] = mapped_column(sa.ForeignKey("reservations.id"), unique=True)
+    reservation_id: Mapped[str] = mapped_column(sa.ForeignKey("reservations.id"), index=True)
     owner: Mapped[ConversationOwner] = mapped_column(
         _enum(ConversationOwner), server_default=ConversationOwner.agent.value
     )
@@ -342,6 +359,22 @@ class KnowledgeItem(Base):
     tags: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
     body: Mapped[str] = mapped_column(sa.Text)
     links: Mapped[list] = mapped_column(JSONB, server_default=sa.text("'[]'::jsonb"))
+
+
+class UnitKnowledge(Base):
+    """A learned answer about one apartment, saved by a colleague from a guest conversation."""
+
+    __tablename__ = "unit_knowledge"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    unit_id: Mapped[str] = mapped_column(sa.ForeignKey("units.id"), index=True)
+    question: Mapped[str] = mapped_column(sa.Text)
+    answer: Mapped[str] = mapped_column(sa.Text)
+    source_ticket_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tickets.id"))
+    answered_by_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id"))
 
 
 class Person(Base):

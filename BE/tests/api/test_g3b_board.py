@@ -22,7 +22,7 @@ LLM_SCRIPT: list[dict[str, Any] | Exception] = [
     {
         "reply": "We are on it.",
         "category": "new_issue",
-        "case_type_id": "no_heating_hot_water",
+        "case_type_id": "wifi_internet",
         "summary": "No hot water",
         "what": "Hot water is off.",
         "why": "Guest cannot shower.",
@@ -56,7 +56,7 @@ async def _case(db, playbook, now) -> Ticket:
         now=now,
     )
     await db.commit()
-    return (await db.execute(sa.select(Ticket))).scalars().one()
+    return (await db.execute(sa.select(Ticket).where(Ticket.parent_id.is_(None)))).scalars().one()
 
 
 async def _field_user(db, team: str, email: str) -> User:
@@ -201,9 +201,8 @@ async def test_reject_then_confirm_close(client, db, marco, playbook, now):  # n
     confirmed = await client.post(
         f"/api/tickets/{ticket.id}/confirm-close", json={"resolution_note": "Heating restored"}
     )
-    # this case holds its unit, so the unit-hold gate stops the close
-    assert confirmed.status_code == 409
-    assert confirmed.json()["detail"] == "The unit hold is not released"
+    # the unit stays blocked on the unit fix ticket; the guest ticket closes by its own rules
+    assert confirmed.status_code == 200
 
 
 async def test_field_reply_writes_exactly_one_triage_event(client, db, marco, playbook, now):  # noqa: ANN001

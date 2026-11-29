@@ -19,7 +19,7 @@ from app.domain.enums import (
 )
 from app.domain.events import PARTNER_KINDS, Analysis, EventKind, NormalizedEvent
 from app.domain.playbook import CaseType, Playbook
-from app.domain.tasks import Case, Task, TaskSpec, expand_case
+from app.domain.tasks import Case, Task, TaskSpec, expand_case, is_unit_defect
 
 FIX_KINDS = frozenset({TaskKind.fix, TaskKind.cleaning})
 EMERGENCY_CASE_TYPE = "emergency"
@@ -170,6 +170,15 @@ def _priority(case_type: CaseType | None, analysis: Analysis) -> tuple[Priority,
     return base, None
 
 
+def _owning_team(playbook: Playbook, case: Case | CreateCase) -> str:
+    """The team the playbook gives this case type; a unit defect's ticket stays with guest comms
+    while the playbook still names who owns the problem."""
+    case_type = playbook.case(case.case_type or "") if isinstance(case, Case) else None
+    if isinstance(case, CreateCase):
+        case_type = playbook.case(case.case_type_id or "")
+    return case_type.team if case_type is not None else case.team
+
+
 def _create(
     event: NormalizedEvent,
     analysis: Analysis,
@@ -195,7 +204,9 @@ def _create(
     else:
         title = case_type.name
         specs = expand_case(case_type, priority, now, playbook.response_minutes)
-        scope, team = case_type.scope, case_type.team
+        scope = case_type.scope
+        # A unit defect stays with guest comms; its on-site fix is the unit fix ticket's job.
+        team = "guest_comms" if is_unit_defect(case_type) else case_type.team
     return CreateCase(
         case_type_id=case_type.id if case_type else None,
         title=title,
@@ -520,7 +531,7 @@ def reconcile(
             if (
                 other.is_open
                 and other.scope is not Scope.multi_unit
-                and other.team == create.team
+                and _owning_team(playbook, other) == _owning_team(playbook, create)
                 and affected.intersection(other.unit_ids)
             ):
                 commands.append(LinkCase(parent="new", child_ticket_id=other.id))

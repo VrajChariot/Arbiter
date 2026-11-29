@@ -65,12 +65,10 @@ async def kinds(db, ticket_id):
 
 
 async def test_second_message_about_the_same_problem_updates_the_case(db, store, playbook, now):
-    a = Analysis(category="new_issue", case_type_id="no_heating_hot_water", summary="Boiler F.28")
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", summary="Boiler F.28")
     first = await run(store, playbook, guest(now, "Heating stopped"), a, now)
     later = now + timedelta(hours=1)
-    again = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", summary="still cold"
-    )
+    again = Analysis(category="new_issue", case_type_id="wifi_internet", summary="still cold")
     second = await run(store, playbook, guest(later, "still cold, son is ill"), again, later)
 
     assert len(first.created) == 1 and second.created == []
@@ -91,7 +89,7 @@ async def test_a_different_problem_is_a_second_case_with_the_next_number(db, sto
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     await run(
@@ -119,7 +117,7 @@ async def test_status_follows_the_open_tasks(db, store, playbook, now):
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     case = await store.get_case(created.created[0])
@@ -146,7 +144,7 @@ async def test_s01_technician_note_then_fix_then_guest_told_proposes_the_close(
         store,
         playbook,
         guest(now, "No heating"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water", summary="Boiler F.28"),
+        Analysis(category="new_issue", case_type_id="wifi_internet", summary="Boiler F.28"),
         now,
     )
     case = await store.get_case(created.created[0])
@@ -225,7 +223,7 @@ async def test_propose_close_with_open_work_never_resolves_silently(db, store, p
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     ticket_id = created.created[0]
@@ -268,7 +266,7 @@ async def test_problem_reported_again_reopens_the_fix_task(db, store, playbook, 
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     case = await store.get_case(created.created[0])
@@ -279,7 +277,7 @@ async def test_problem_reported_again_reopens_the_fix_task(db, store, playbook, 
     later = now + timedelta(days=1)
     again = Analysis(
         category="new_issue",
-        case_type_id="no_heating_hot_water",
+        case_type_id="wifi_internet",
         problem_persists=True,
         summary="still cold",
     )
@@ -294,7 +292,7 @@ async def test_problem_reported_again_reopens_the_fix_task(db, store, playbook, 
 async def test_reopen_after_the_guest_was_told_clears_both_closure_facts(db, store, playbook, now):
     created = await run(
         store, playbook, guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"), now,
+        Analysis(category="new_issue", case_type_id="wifi_internet"), now,
     )  # fmt: skip
     case = await store.get_case(created.created[0])
     fix = next(t for t in case.tasks if t.kind is TaskKind.fix)
@@ -306,9 +304,7 @@ async def test_reopen_after_the_guest_was_told_clears_both_closure_facts(db, sto
         now,
     )
     later = now + timedelta(days=1)
-    again = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", problem_persists=True
-    )
+    again = Analysis(category="new_issue", case_type_id="wifi_internet", problem_persists=True)
     await run(store, playbook, guest(later, "still no heat"), again, later)
     case = await store.get_case(case.id)
     assert case.fix_confirmed_at is None
@@ -327,7 +323,7 @@ async def test_reopen_after_the_guest_was_told_clears_both_closure_facts(db, sto
 async def test_problem_back_after_a_proposed_close_reopens_the_case(db, store, playbook, now):
     created = await run(
         store, playbook, guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"), now,
+        Analysis(category="new_issue", case_type_id="wifi_internet"), now,
     )  # fmt: skip
     ticket_id = created.created[0]
     await store.apply(
@@ -340,7 +336,7 @@ async def test_problem_back_after_a_proposed_close_reopens_the_case(db, store, p
     assert (await store.get_case(ticket_id)).status is TicketStatus.close_proposed
     later = now + timedelta(days=1)
     again = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water",
+        category="new_issue", case_type_id="wifi_internet",
         problem_persists=True, summary="still cold",
     )  # fmt: skip
     result = await run(store, playbook, guest(later, "still cold"), again, later)
@@ -354,13 +350,11 @@ async def test_problem_back_after_a_proposed_close_reopens_the_case(db, store, p
 async def test_override_recomputes_open_blocking_task_due_dates(db, store, playbook, now):
     created = await run(
         store, playbook, guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"), now,
+        Analysis(category="new_issue", case_type_id="wifi_internet"), now,
     )  # fmt: skip
     ticket_id = created.created[0]
     override = PriorityOverride(priority=Priority.urgent, reason="Child at home")
-    again = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", priority_override=override
-    )
+    again = Analysis(category="new_issue", case_type_id="wifi_internet", priority_override=override)
     await run(store, playbook, guest(now, "still no heat"), again, now)
     ticket = await db.get(Ticket, ticket_id)
     rows = (
@@ -385,7 +379,7 @@ async def test_building_emergency_links_the_flat_case_as_a_child(db, store, play
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     parent = await run(
@@ -431,7 +425,7 @@ async def test_a_typed_question_the_agent_may_not_close_opens_a_case(db, store, 
 
 
 async def test_a_status_update_with_no_open_case_is_kept_for_a_person(db, store, playbook, now):
-    a = Analysis(category="status_update", case_type_id="no_heating_hot_water", summary="News?")
+    a = Analysis(category="status_update", case_type_id="wifi_internet", summary="News?")
     result = await run(store, playbook, guest(now, "any news?"), a, now)
     case = await store.get_case(result.created[0])
     assert case is not None and case.case_type is None and case.is_open
@@ -442,7 +436,7 @@ async def test_every_change_has_a_cause_in_the_audit_trail(db, store, playbook, 
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     causes = (await db.execute(select(TicketEventRow.cause))).scalars().all()
@@ -452,7 +446,7 @@ async def test_every_change_has_a_cause_in_the_audit_trail(db, store, playbook, 
 async def test_a_case_across_units_keeps_every_unit(db, store, playbook, now):
     other = "unt-04d1cfc2733a"  # Lindenhof Studio 11
     a = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", affected_unit_ids=[UNIT, other]
+        category="new_issue", case_type_id="wifi_internet", affected_unit_ids=[UNIT, other]
     )
     result = await run(store, playbook, guest(now, "no heat in both flats"), a, now)
     case = await store.get_case(result.created[0])
@@ -470,7 +464,7 @@ async def test_owner_line_names_the_guest_owner_not_the_guest(db, store, playboo
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     ticket_id = result.created[0]
@@ -502,7 +496,7 @@ async def test_set_priority_recomputes_open_blocking_tasks(db, store, playbook, 
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     ticket_id = result.created[0]
@@ -534,7 +528,7 @@ async def test_the_board_shows_all_open_cases_and_fifty_closed(db, store, playbo
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     for i in range(52):
@@ -568,7 +562,7 @@ async def test_events_come_back_in_write_order(db, store, playbook, now):
         store,
         playbook,
         guest(now, "no heat"),
-        Analysis(category="new_issue", case_type_id="no_heating_hot_water"),
+        Analysis(category="new_issue", case_type_id="wifi_internet"),
         now,
     )
     ticket_id = result.created[0]

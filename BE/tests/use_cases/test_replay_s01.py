@@ -163,11 +163,16 @@ async def test_s01_replay_matches_plan_acceptance(directory, session_factory, pl
         tasks = list(
             (await s.execute(select(TaskRow).where(TaskRow.ticket_id == ticket.id))).scalars()
         )
-        # A Property Management decision task, a guest contact task, and the fix task.
-        assert any(t.team == "property_management" and t.kind is TaskKind.approval for t in tasks)
+        # The guest ticket keeps only the guest's side; the on-site work is on the unit fix ticket.
         assert any(t.kind is TaskKind.guest_contact for t in tasks)
-        fix = next(t for t in tasks if t.kind is TaskKind.fix)
-        assert fix.team == "maintenance"
+        assert not any(t.kind is TaskKind.fix for t in tasks)
+        fix_ticket = (
+            await s.execute(select(Ticket).where(Ticket.parent_id == ticket.id))
+        ).scalar_one()
+        fix_tasks = list(
+            (await s.execute(select(TaskRow).where(TaskRow.ticket_id == fix_ticket.id))).scalars()
+        )
+        fix = next(t for t in fix_tasks if t.team == "maintenance")
         assert fix.assignee_name == "Haustechnik Kowalczyk"
         # 16:45 technician note: waiting, waiting_on, Monday due time.
         assert fix.status is TaskStatus.waiting
@@ -238,7 +243,7 @@ async def test_s01_replay_matches_plan_acceptance(directory, session_factory, pl
             assert not MONEY.search(text), text
             assert not TICKET_ID.search(text), text
         count = await s.scalar(select(func.count()).select_from(Ticket))
-        assert count == 3  # heating, compensation, relocation
+        assert count == 4  # heating, compensation, relocation, and the heating case's unit fix
 
 
 async def test_s01_bootstrap_runs_once(directory, session_factory, playbook):

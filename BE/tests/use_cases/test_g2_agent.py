@@ -86,7 +86,8 @@ async def test_playbook_disallowing_agent_resolve_triggers_handoff_and_card(
     assert conv is not None and conv.owner == ConversationOwner.human
     assert conv.handoff_card is not None
     assert conv.handoff_card["problem"] == "Guest asked for the Wi-Fi password."
-    assert len(notifier.recorded) >= 4  # all seeded specialists notified
+    kinds = sorted(n.kind for n in notifier.recorded)
+    assert kinds == ["handoff", "ticket_assigned"]  # only the ticket's guest contact is told
 
 
 async def test_tavily_web_search_runs_once_and_cites_url(db, seeded, playbook, now):
@@ -202,10 +203,10 @@ async def test_emergency_notifies_both_specialists_and_managers(db, seeded, play
         now=now,
         notifier=notifier,
     )
-    assert len(result.deliveries) == 7  # 4 specialists + 3 managers from people.json
+    # the ticket's guest contact + 3 managers from people.json, plus the assignment notice
+    assert len(result.deliveries) == 5
     saved = (await db.execute(select(Notification))).scalars().all()
-    assert len(saved) == 7
-    assert all(n.kind == "emergency" for n in saved)
+    assert sorted(n.kind for n in saved) == ["emergency"] * 4 + ["ticket_assigned"]
 
 
 async def test_guest_says_fixed_after_needs_human_turn_still_replies_and_proposes_close(

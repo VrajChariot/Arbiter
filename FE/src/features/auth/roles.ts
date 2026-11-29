@@ -1,11 +1,6 @@
-import type { Role } from '@/client/types.gen'
-
-export function roleHome(role: Role): string {
-  return role === 'manager' ? '/board' : '/console'
-}
-
-export function homeLabel(role: Role): string {
-  return role === 'manager' ? 'Board' : 'Console'
+/** Both roles land on the ticket board; a specialist sees only their own tickets there. */
+export function roleHome(): string {
+  return '/tickets'
 }
 
 /** `?next=` is honoured only for same-origin paths. */

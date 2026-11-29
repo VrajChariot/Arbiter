@@ -119,7 +119,7 @@ async def precompute_suggestions(
         result = await llm.generate_json(
             tier="lite", system=SYSTEM, prompt=prompt, schema=SuggestionSet, timeout_s=15
         )
-    except Exception:  # the console simply shows no suggestions; staff can still write
+    except Exception:  # the ticket page simply shows no suggestions; staff can still write
         log.warning("suggestions failed for conversation %s", conversation_id, exc_info=True)
         return
     options: list[SuggestionOption] = result.value.options
@@ -136,7 +136,7 @@ async def precompute_suggestions(
         )
         await db.commit()
     hub.publish(
-        "console",
+        f"conversation:{conversation_id}",
         {
             "type": "suggestions.ready",
             "conversation_id": str(conversation_id),

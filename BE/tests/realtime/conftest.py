@@ -62,6 +62,13 @@ async def staff_users(db) -> dict[str, User]:
             team="guest_comms",
             password_hash=hash_password(PASSWORD),
         ),
+        "manager": User(
+            email="mira@arbiter.test",
+            name="Mira",
+            role=Role.manager,
+            team="property_management",
+            password_hash=hash_password(PASSWORD),
+        ),
         "field": User(
             email="tomasz@arbiter.test", name="Tomasz", role=Role.field, team="maintenance"
         ),

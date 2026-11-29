@@ -25,11 +25,14 @@ from app.adapters.db.models import (
     Ticket,
     TicketEventRow,
     TicketUnit,
+    Unit,
     UnitHold,
     User,
 )
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.agent.guard import reply_problem
+from app.auth.fix_links import sign_fix_link
+from app.config import get_settings
 from app.domain.auth import Role
 from app.domain.checks import CheckContext, CleaningFacts, HoldFacts, find_issues, hold_issues
 from app.domain.enums import (
@@ -49,6 +52,8 @@ from app.domain.reconcile import AddTask, Command, Flag
 from app.domain.tasks import Case, TaskSpec
 from app.ports.llm import LLM, LLMError
 from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
+from app.use_cases.guest_owner import GUEST_COMMS, staff_recipients_for_ticket
+from app.use_cases.unit_fix import FIX_CASE_TYPE
 
 log = logging.getLogger(__name__)
 
@@ -107,7 +112,12 @@ class _Ledger:
 
 
 async def _ledger(db: AsyncSession, ticket_ids: list[uuid.UUID]) -> _Ledger:
-    kinds = [TicketEventKind.chased, TicketEventKind.hold_escalated, TicketEventKind.check_flag]
+    kinds = [
+        TicketEventKind.chased,
+        TicketEventKind.hold_escalated,
+        TicketEventKind.check_flag,
+        TicketEventKind.fix_reminded,
+    ]
     rows = (
         await db.execute(
             sa.select(TicketEventRow).where(
@@ -358,8 +368,19 @@ async def _chase(
     result: TickResult,
 ) -> None:
     """Chase overdue tasks (any team) and unowned field tasks (plan B4)."""
+    held = set(
+        (
+            await db.execute(
+                sa.select(UnitHold.task_id).where(
+                    UnitHold.ticket_id == case.id,
+                    UnitHold.status.in_(OPEN_HOLD),
+                    UnitHold.task_id.is_not(None),
+                )
+            )
+        ).scalars()
+    )
     for task in case.tasks:
-        if not task.is_open:
+        if not task.is_open or task.id in held:
             continue
         due: list[tuple[str, datetime]] = []
         if task.due_at is not None and task.due_at < now:
@@ -389,7 +410,12 @@ async def _chase(
                 task_id=task.id,
             )
             ledger.add(case.id, TicketEventKind.chased, data)
-            users = (await db.execute(sa.select(User).where(User.team == task.team))).scalars()
+            if task.team == GUEST_COMMS:
+                users = await staff_recipients_for_ticket(db, case.id, include_managers=False)
+            else:
+                users = list(
+                    (await db.execute(sa.select(User).where(User.team == task.team))).scalars()
+                )
             for user in users:
                 _to_user(
                     notify,
@@ -505,6 +531,7 @@ async def _hold_trigger(
         t.due_at
         for t in tasks
         if t.kind == TaskKind.fix
+        and (hold.task_id is None or t.id == hold.task_id)  # the confirmation sets the deadline
         and t.status not in (TaskStatus.done, TaskStatus.cancelled)
         and t.due_at is not None
         and t.due_at < now
@@ -521,6 +548,70 @@ async def _hold_trigger(
     return hold.placed_at + max_age
 
 
+async def _remind_fix(
+    db: AsyncSession,
+    hold: UnitHold,
+    now: datetime,
+    ledger: _Ledger,
+    notify: list[NotificationIn],
+    result: TickResult,
+) -> None:
+    """Step 0 for a unit fix: the assignee gets the fix email again with a fresh signed link;
+    with no assignee, the property-management managers are told instead."""
+    if ledger.has(TicketEventKind.fix_reminded, hold.ticket_id, hold_id=str(hold.id), step=0):
+        return
+    data = {"step": 0, "hold_id": str(hold.id)}
+    _event(
+        db,
+        hold.ticket_id,
+        TicketEventKind.fix_reminded,
+        now=now,
+        cause="Unit fix reminder",
+        data=data,
+    )
+    ledger.add(hold.ticket_id, TicketEventKind.fix_reminded, data)
+    unit = await db.get(Unit, hold.unit_id)
+    unit_name = unit.name if unit is not None else hold.unit_id
+    task = await db.get(TaskRow, hold.task_id) if hold.task_id is not None else None
+    assignee = (
+        await db.get(User, task.assignee_user_id)
+        if task is not None and task.assignee_user_id is not None
+        else None
+    )
+    title = f"Reminder: {unit_name} is still off sale"
+    body = "The unit stays off sale until the fix is confirmed."
+    if assignee is not None:
+        base = get_settings().app_base_url.rstrip("/")
+        notify.append(
+            NotificationIn(
+                user_id=assignee.id,
+                kind="fix_reminder",
+                title=title,
+                body=body,
+                ticket_id=hold.ticket_id,
+                email=True,
+                recipient_email=assignee.email,
+                link=f"{base}/fix/{sign_fix_link(hold.id, assignee.id)}",
+            )
+        )
+    else:
+        managers = (
+            await db.execute(
+                sa.select(User).where(User.role == Role.manager, User.team == "property_management")
+            )
+        ).scalars()
+        for user in managers:
+            _to_user(
+                notify,
+                user,
+                kind="fix_reminder",
+                title=title,
+                body=body,
+                ticket_id=hold.ticket_id,
+            )
+    result.ticket_ids.add(hold.ticket_id)
+
+
 async def _escalate_holds(
     db: AsyncSession,
     playbook: Playbook,
@@ -529,7 +620,8 @@ async def _escalate_holds(
     notify: list[NotificationIn],
     result: TickResult,
 ) -> None:
-    """Step 0 tells property-management specialists; step 1 and later tell every manager."""
+    """Step 0 tells the property-management team (a unit fix's assignee gets a reminder);
+    step 1 and later tell every manager."""
     holds = (
         (await db.execute(sa.select(UnitHold).where(UnitHold.status.in_(OPEN_HOLD))))
         .scalars()
@@ -540,7 +632,13 @@ async def _escalate_holds(
         if trigger is None:
             continue
         step = chase_step(now - trigger)
-        if step is None or ledger.has(
+        if step is None:
+            continue
+        ticket = await db.get(Ticket, hold.ticket_id)
+        if step == 0 and ticket is not None and ticket.case_type == FIX_CASE_TYPE:
+            await _remind_fix(db, hold, now, ledger, notify, result)
+            continue
+        if ledger.has(
             TicketEventKind.hold_escalated, hold.ticket_id, hold_id=str(hold.id), step=step
         ):
             continue
@@ -556,7 +654,7 @@ async def _escalate_holds(
         ledger.add(hold.ticket_id, TicketEventKind.hold_escalated, data)
         if step == 0:
             query = sa.select(User).where(
-                User.role == Role.specialist, User.team == "property_management"
+                User.role == Role.manager, User.team == "property_management"
             )
         else:
             query = sa.select(User).where(User.role == Role.manager)

@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.domain.agent_context import LearnIn
 from app.domain.enums import ConversationOwner, SuggestionOutcome
 
 
@@ -28,25 +29,6 @@ class SuggestionView(BaseModel):
     chosen_text: str | None = None
 
 
-class QueueItem(BaseModel):
-    conversation_id: uuid.UUID
-    reservation_id: str
-    guest_name: str | None
-    unit_name: str | None
-    owner: ConversationOwner
-    owner_user_id: uuid.UUID | None
-    score: int
-    chips: list[str]
-    reason: str | None
-    last_text: str | None
-    last_at: datetime | None
-    updated_at: datetime | None
-
-
-class QueueResponse(BaseModel):
-    items: list[QueueItem]
-
-
 class ConsoleMessage(BaseModel):
     id: uuid.UUID
     role: Literal["guest", "agent", "human", "system"]
@@ -54,6 +36,7 @@ class ConsoleMessage(BaseModel):
     at: datetime
     channel: Literal["chat", "voice"] = "chat"
     private: bool = False
+    consumed: bool = False
 
 
 class LinkedTicket(BaseModel):
@@ -62,27 +45,6 @@ class LinkedTicket(BaseModel):
     title: str
     status: str
     priority: str
-
-
-class ConversationDetail(BaseModel):
-    conversation_id: uuid.UUID
-    reservation_id: str
-    guest_name: str | None
-    unit_name: str | None
-    check_in: date | None
-    check_out: date | None
-    owner: ConversationOwner
-    owner_user_id: uuid.UUID | None
-    owner_name: str | None
-    me_owns: bool
-    language: str
-    handoff_card: dict | None
-    score: int
-    chips: list[str]
-    reason: str | None
-    messages: list[ConsoleMessage]
-    tickets: list[LinkedTicket]
-    suggestion: SuggestionView | None
 
 
 class ContextUnit(BaseModel):
@@ -104,7 +66,28 @@ class ConversationContext(BaseModel):
     unit: ContextUnit | None
     check_in: date | None
     check_out: date | None
+
+
+class ConversationDetail(BaseModel):
+    conversation_id: uuid.UUID
+    reservation_id: str
+    guest_name: str | None
+    unit_name: str | None
+    check_in: date | None
+    check_out: date | None
+    owner: ConversationOwner
+    owner_user_id: uuid.UUID | None
+    owner_name: str | None
+    me_owns: bool
+    language: str
+    handoff_card: dict | None
+    score: int
+    chips: list[str]
+    reason: str | None
+    messages: list[ConsoleMessage]
     tickets: list[LinkedTicket]
+    suggestion: SuggestionView | None
+    stay: ConversationContext
 
 
 class TakeoverResponse(BaseModel):
@@ -118,7 +101,12 @@ class NudgeBody(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+class HandBackBody(BaseModel):
+    note: str = Field(default="", max_length=500)
+
+
 class HumanMessageBody(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     suggestion_id: uuid.UUID | None = None
     option_index: int | None = Field(default=None, ge=0, le=2)
+    learn: LearnIn | None = None

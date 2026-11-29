@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -44,6 +44,13 @@ class TicketSummary(BaseModel):
     lead_assignee_id: str | None = None  # assignee of the task that answers 'who fixes it'
     issues: list[TicketIssueView] = []  # check flags recorded on the case
     overdue: bool = False  # an open task is past its due time
+    guest_owner_id: str | None = None  # guest-communication specialist who owns the ticket
+    guest_owner_name: str | None = None
+    unit_ids: list[str] = []
+    attention: str | None = None  # why the chat needs a person, from its conversation
+    chat_owner: Literal["agent", "human"] | None = None
+    chat_owner_name: str | None = None
+    guest_title: str | None = None  # what the guest sees as the title, when it differs
 
 
 class TaskView(BaseModel):
@@ -88,6 +95,27 @@ class UnitHoldView(BaseModel):
     release_note: str | None
 
 
+class AssignmentView(BaseModel):
+    team: str
+    team_name: str
+    team_reason: str  # why the case went to this team, in playbook terms
+    guest_owner_name: str | None = None
+    guest_owner_reason: str | None = None  # cause of the guest-contact assignment event
+
+
+class ChildTicketView(BaseModel):
+    id: str
+    number: int
+    title: str
+    status: TicketStatus
+
+
+class StaffLoad(BaseModel):
+    user_id: str
+    name: str
+    open_tickets: int
+
+
 class TicketDetail(TicketSummary):
     summary: str
     what: str
@@ -98,3 +126,8 @@ class TicketDetail(TicketSummary):
     events: list[EventView]
     unit_holds: list[UnitHoldView]
     llm: LlmUsage
+    assignment: AssignmentView
+    parent_id: str | None = None
+    parent_number: int | None = None
+    children: list[ChildTicketView] = []
+    conversation_id: str | None = None  # the guest thread bound to this ticket, if any

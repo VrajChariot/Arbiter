@@ -1,7 +1,10 @@
+import uuid
+
 import pytest
 
 from app.adapters.arbio_import import import_arbio, load_arbio
 from app.adapters.arbio_people import staff_from_people
+from app.adapters.db.models import Ticket, User
 from app.auth.passwords import hash_password
 from app.cli import apply_staff
 from app.use_cases.guest_links import issue_guest_link
@@ -20,12 +23,12 @@ async def env(client, db):
     return url.rsplit("/g/", 1)[1]
 
 
-async def test_emergency_creates_staff_notification_and_mark_read(client, env):
+async def test_emergency_creates_staff_notification_and_mark_read(client, db, env):
     # Guest triggers emergency
     r = await client.post("/api/auth/guest/exchange", json={"token": env})
     assert r.status_code == 200
     msg = await client.post(
-        "/api/guest/messages", json={"text": "I have chest pain and can't breathe"}
+        "/api/guest/requests", json={"text": "I have chest pain and can't breathe"}
     )
     assert msg.status_code == 200
     body = msg.json()
@@ -33,23 +36,26 @@ async def test_emergency_creates_staff_notification_and_mark_read(client, env):
     assert body["cases"][0]["status"] == "open"
     assert "property_management" not in body["cases"][0]["next_step"]
 
-    # Specialist logs in and reads their notification, plus checks handoff_card on ticket detail
+    # The ticket's guest contact logs in and reads their notifications
+    owner = await db.get(
+        User, (await db.get(Ticket, uuid.UUID(body["cases"][0]["id"]))).guest_owner_user_id
+    )
     login = await client.post(
         "/api/auth/login",
-        json={"email": "lena.hartmann@arbio.example", "password": PASS},
+        json={"email": owner.email, "password": PASS},
     )
     assert login.status_code == 200
 
-    items = (await client.get("/api/notifications")).json()
-    assert len(items) == 1
-    assert items[0]["kind"] == "emergency"
+    all_items = (await client.get("/api/notifications")).json()
+    assert sorted(n["kind"] for n in all_items) == ["emergency", "ticket_assigned"]
+    items = [n for n in all_items if n["kind"] == "emergency"]
     assert items[0]["read_at"] is None
 
     read = await client.post(f"/api/notifications/{items[0]['id']}/read")
     assert read.status_code == 200
     assert read.json()["read_at"] is not None
 
-    # Another specialist's notification cannot be marked read by Lena (404)
+    # A manager gets the emergency too, but cannot mark the owner's notification read (404)
     login2 = await client.post(
         "/api/auth/login",
         json={"email": "jonas.albrecht@arbio.example", "password": PASS},

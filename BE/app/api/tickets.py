@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.db import ticket_views
 from app.adapters.db.models import Ticket, User
 from app.adapters.db.ticket_store import PostgresTicketStore
-from app.auth.deps import DbDep, StaffRead
+from app.auth.deps import DbDep, StaffRead, TicketAccess
 from app.domain.auth import Role
 from app.domain.enums import CLOSED_STATUSES, EventActor, Priority, TaskStatus, TicketStatus
 from app.domain.reconcile import Reopen, SetPriority, UpdateTask
@@ -33,15 +33,19 @@ router = APIRouter(prefix="/api", tags=["tickets"])
 
 
 @router.get("/tickets", operation_id="listTickets")
-async def list_tickets(request: Request, _: StaffRead, db: DbDep) -> list[TicketSummary]:
+async def list_tickets(request: Request, me: StaffRead, db: DbDep) -> list[TicketSummary]:
+    # A guest-comms specialist sees only the tickets they own; a manager sees every ticket.
     return await ticket_views.list_tickets(
-        db, request.app.state.playbook.get(), now=request.app.state.clock.now()
+        db,
+        request.app.state.playbook.get(),
+        now=request.app.state.clock.now(),
+        guest_owner_user_id=me.id if me.role is Role.specialist else None,
     )
 
 
 @router.get("/tickets/{ticket_id}", operation_id="getTicket")
 async def get_ticket(
-    ticket_id: uuid.UUID, request: Request, _: StaffRead, db: DbDep
+    ticket_id: uuid.UUID, request: Request, _ticket: TicketAccess, db: DbDep
 ) -> TicketDetail:
     detail = await ticket_views.get_ticket(
         db, ticket_id, request.app.state.playbook.get(), now=request.app.state.clock.now()
@@ -104,7 +108,12 @@ def _conflict(exc: TicketConflict) -> HTTPException:
 
 @router.patch("/tickets/{ticket_id}", operation_id="updateTicket")
 async def update_ticket(
-    ticket_id: uuid.UUID, body: TicketPatchIn, request: Request, me: StaffRead, db: DbDep
+    ticket_id: uuid.UUID,
+    body: TicketPatchIn,
+    request: Request,
+    me: StaffRead,
+    db: DbDep,
+    _ticket: TicketAccess,
 ) -> TicketDetail:
     now = request.app.state.clock.now()
     playbook = request.app.state.playbook.get()
@@ -159,7 +168,12 @@ async def update_ticket(
 
 @router.post("/tickets/{ticket_id}/confirm-close", operation_id="confirmTicketClose")
 async def confirm_ticket_close(
-    ticket_id: uuid.UUID, body: ConfirmCloseIn, request: Request, me: StaffRead, db: DbDep
+    ticket_id: uuid.UUID,
+    body: ConfirmCloseIn,
+    request: Request,
+    me: StaffRead,
+    db: DbDep,
+    _ticket: TicketAccess,
 ) -> TicketDetail:
     now = request.app.state.clock.now()
     try:
@@ -172,7 +186,12 @@ async def confirm_ticket_close(
 
 @router.post("/tickets/{ticket_id}/reject-close", operation_id="rejectTicketClose")
 async def reject_ticket_close(
-    ticket_id: uuid.UUID, body: RejectCloseIn, request: Request, me: StaffRead, db: DbDep
+    ticket_id: uuid.UUID,
+    body: RejectCloseIn,
+    request: Request,
+    me: StaffRead,
+    db: DbDep,
+    _ticket: TicketAccess,
 ) -> TicketDetail:
     now = request.app.state.clock.now()
     try:
@@ -185,7 +204,12 @@ async def reject_ticket_close(
 
 @router.post("/tickets/{ticket_id}/field-reply", operation_id="simulateFieldReply")
 async def simulate_field_reply(
-    ticket_id: uuid.UUID, body: FieldReplyIn, request: Request, me: StaffRead, db: DbDep
+    ticket_id: uuid.UUID,
+    body: FieldReplyIn,
+    request: Request,
+    me: StaffRead,
+    db: DbDep,
+    _ticket: TicketAccess,
 ) -> TicketDetail:
     """Staff record a technician's reply on the lead task, as if sent from the field link."""
     now = request.app.state.clock.now()
@@ -225,6 +249,7 @@ async def update_task(
     request: Request,
     me: StaffRead,
     db: DbDep,
+    _ticket: TicketAccess,
 ) -> TicketDetail:
     """A person edits a task: note, assignee, due time, done or reopened."""
     now = request.app.state.clock.now()

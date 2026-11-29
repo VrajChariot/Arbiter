@@ -15,6 +15,7 @@ import { useMe } from './useMe'
 // Demo shortcuts fill the email only. Passwords are never in the repo or the UI.
 const DEMO_ACCOUNTS = [
   { label: 'Lena, specialist', email: 'lena.hartmann@arbio.example' },
+  { label: 'Tomás, specialist', email: 'tomas.ribeiro@arbio.example' },
   { label: 'Jonas, manager', email: 'jonas.albrecht@arbio.example' },
 ]
 
@@ -36,8 +37,8 @@ export function LoginPage() {
     if (challengeId) codeRef.current?.focus()
   }, [challengeId])
 
-  const finish = (role: Parameters<typeof roleHome>[0]) => {
-    navigate(safeNext(params.get('next')) ?? roleHome(role), { replace: true })
+  const finish = () => {
+    navigate(safeNext(params.get('next')) ?? roleHome(), { replace: true })
   }
 
   const login = useMutation({
@@ -50,7 +51,7 @@ export function LoginPage() {
       }
       if (result.me) {
         queryClient.setQueryData(meQueryKey(), result.me)
-        finish(result.me.role)
+        finish()
       }
     },
     onError: (e) => {
@@ -65,7 +66,7 @@ export function LoginPage() {
     onSuccess: (result) => {
       if (result.me) {
         queryClient.setQueryData(meQueryKey(), result.me)
-        finish(result.me.role)
+        finish()
       }
     },
     onError: (e) => {
@@ -78,7 +79,7 @@ export function LoginPage() {
 
   // A 401 means the cached `me` is stale (session expired): do not bounce back into a page that sends us here.
   const signedIn = me && !isUnauthorized(meError)
-  if (signedIn && !login.isPending && !verify.isPending) return <Navigate to={safeNext(params.get('next')) ?? roleHome(me.role)} replace />
+  if (signedIn && !login.isPending && !verify.isPending) return <Navigate to={safeNext(params.get('next')) ?? roleHome()} replace />
 
   const submit = (e: FormEvent) => {
     e.preventDefault()

@@ -10,6 +10,7 @@ from app.domain.tasks import (
     closure_blockers,
     derived_status,
     expand_case,
+    fix_tasks,
     owner_line,
 )
 from tests.domain.conftest import NOW, make_case, set_status, task_of
@@ -18,17 +19,30 @@ TEAMS = {"property_management": "Property Management", "maintenance": "Technicia
 
 
 def test_expand_case_splits_decision_from_execution(playbook, now):
-    case_type = playbook.case("no_heating_hot_water")
+    case_type = playbook.case("wifi_internet")
     specs = expand_case(case_type, Priority.high, now, playbook.response_minutes)
     by_team = {(s.team, s.kind) for s in specs}
     # Property Management decides, the technician fixes, Guest Communication stays with the guest.
     assert ("property_management", TaskKind.approval) in by_team
     assert ("maintenance", TaskKind.fix) in by_team
     assert ("guest_comms", TaskKind.guest_contact) in by_team
+    assert all(s.blocks_closure for s in specs)
+
+
+def test_a_unit_defect_keeps_only_the_guests_side_on_the_guest_ticket(playbook, now):
+    case_type = playbook.case("no_heating_hot_water")
+    guest = expand_case(case_type, Priority.high, now, playbook.response_minutes)
+    # No on-site work and no property-management task: that is the unit fix ticket's job.
+    assert {(s.team, s.kind) for s in guest} == {
+        ("guest_comms", TaskKind.guest_contact),
+        ("guest_experience", TaskKind.info),
+    }
     # Guest Experience is only informed: it never blocks closure.
-    info = [s for s in specs if s.kind is TaskKind.info]
-    assert info and all(not s.blocks_closure for s in info)
-    assert all(s.blocks_closure for s in specs if s.kind is not TaskKind.info)
+    assert all(not s.blocks_closure for s in guest if s.kind is TaskKind.info)
+
+    fix = fix_tasks(case_type, Priority.high, now, playbook.response_minutes)
+    assert [(s.team, s.kind) for s in fix] == [("maintenance", TaskKind.fix)]
+    assert not fix[0].blocks_closure  # the property manager's confirmation is the gate
 
 
 def test_guest_comms_owned_case_has_one_task_for_the_guest(playbook, now):
@@ -88,7 +102,7 @@ def test_closure_is_blocked_by_open_tasks_missing_note_and_holds(playbook):
 
 
 def test_info_tasks_never_block_closure(playbook):
-    case = make_case(playbook)
+    case = make_case(playbook, "no_heating_hot_water")
     for task in case.tasks:
         if task.blocks_closure:
             set_status(task, TaskStatus.done)

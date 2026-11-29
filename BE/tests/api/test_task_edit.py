@@ -22,7 +22,7 @@ LLM_SCRIPT: list[dict[str, Any] | Exception] = [
     {
         "reply": "We are on it.",
         "category": "new_issue",
-        "case_type_id": "no_heating_hot_water",
+        "case_type_id": "wifi_internet",
         "summary": "No hot water",
         "what": "Hot water is off.",
         "why": "Guest cannot shower.",
@@ -59,7 +59,7 @@ async def case(db, client, marco, playbook, now):
     await db.commit()
     login = await client.post("/api/auth/login", json={"email": marco.email, "password": PASSWORD})
     assert login.status_code == 200
-    ticket = (await db.execute(sa.select(Ticket))).scalars().one()
+    ticket = (await db.execute(sa.select(Ticket).where(Ticket.parent_id.is_(None)))).scalars().one()
     loaded = await PostgresTicketStore(db).get_case(ticket.id)
     assert loaded is not None
     lead = lead_task(loaded)

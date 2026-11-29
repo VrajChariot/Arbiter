@@ -1,11 +1,12 @@
 import asyncio
 import json
+import uuid
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
 
+import sqlalchemy as sa
 from fastapi import APIRouter, WebSocket
 
-from app.adapters.db import chat_repo
+from app.adapters.db.models import Conversation, Ticket
 from app.auth.cookies import GUEST_COOKIE, STAFF_COOKIE
 from app.auth.deps import guest_from_ws_cookie, staff_from_ws_cookie
 from app.config import get_settings
@@ -62,7 +63,12 @@ async def _revalidate(websocket: WebSocket, still_valid: StillValid, ping_s: flo
             return
 
 
-async def _listen(websocket: WebSocket, hub: Hub, sub: Subscription, watchable: bool) -> None:
+async def _listen(
+    websocket: WebSocket,
+    hub: Hub,
+    sub: Subscription,
+    may_watch: Callable[[uuid.UUID], Awaitable[bool]] | None,
+) -> None:
     while True:
         message = await websocket.receive()
         if message["type"] == "websocket.disconnect":
@@ -74,27 +80,35 @@ async def _listen(websocket: WebSocket, hub: Hub, sub: Subscription, watchable: 
             msg = json.loads(text)
         except ValueError:
             continue
-        if not watchable or not isinstance(msg, dict):
+        if may_watch is None or not isinstance(msg, dict):
             continue
-        conversation_id = msg.get("conversation_id")
-        if not isinstance(conversation_id, str):
+        raw_id = msg.get("conversation_id")
+        if not isinstance(raw_id, str):
+            continue
+        try:
+            conversation_id = uuid.UUID(raw_id)
+        except ValueError:
             continue
         topic = f"conversation:{conversation_id}"
         if msg.get("type") == "watch":
-            hub.add_topic(sub, topic)
+            if await may_watch(conversation_id):
+                hub.add_topic(sub, topic)
         elif msg.get("type") == "unwatch":
             hub.remove_topic(sub, topic)
 
 
 async def _serve(
-    websocket: WebSocket, topics: set[str], watchable: bool, still_valid: StillValid
+    websocket: WebSocket,
+    topics: set[str],
+    may_watch: Callable[[uuid.UUID], Awaitable[bool]] | None,
+    still_valid: StillValid,
 ) -> None:
     hub: Hub = websocket.app.state.hub
     sub = hub.subscribe(topics)
     await websocket.accept()
     tasks = [
         asyncio.create_task(_pump(websocket, sub, PING_S)),
-        asyncio.create_task(_listen(websocket, hub, sub, watchable)),
+        asyncio.create_task(_listen(websocket, hub, sub, may_watch)),
         asyncio.create_task(_revalidate(websocket, still_valid, PING_S)),
     ]
     try:
@@ -119,6 +133,36 @@ async def _guest_close_code(raw: str | None) -> int | None:
     return None if guest is not None else CLOSE_UNAUTHORIZED
 
 
+def _staff_may_watch(staff_id: uuid.UUID, role: Role) -> Callable[[uuid.UUID], Awaitable[bool]]:
+    """Managers watch every conversation; a specialist only the ones on their own tickets."""
+
+    async def may_watch(conversation_id: uuid.UUID) -> bool:
+        if role is Role.manager:
+            return True
+        async with SessionLocal() as db:
+            owner_id = await db.scalar(
+                sa.select(Ticket.guest_owner_user_id).where(
+                    Ticket.conversation_id == conversation_id
+                )
+            )
+        return owner_id == staff_id
+
+    return may_watch
+
+
+def _guest_may_watch(reservation_id: str) -> Callable[[uuid.UUID], Awaitable[bool]]:
+    """A guest watches only the threads of their own stay."""
+
+    async def may_watch(conversation_id: uuid.UUID) -> bool:
+        async with SessionLocal() as db:
+            conversation_reservation = await db.scalar(
+                sa.select(Conversation.reservation_id).where(Conversation.id == conversation_id)
+            )
+        return conversation_reservation == reservation_id
+
+    return may_watch
+
+
 @router.websocket("/api/ws/staff")
 async def staff_socket(websocket: WebSocket) -> None:
     if not _origin_allowed(websocket):
@@ -134,8 +178,8 @@ async def staff_socket(websocket: WebSocket) -> None:
         return
     await _serve(
         websocket,
-        {"board", "console", f"user:{me.id}"},
-        watchable=True,
+        {"board", f"user:{me.id}"},
+        may_watch=_staff_may_watch(me.id, me.role),
         still_valid=lambda: _staff_close_code(raw),
     )
 
@@ -150,15 +194,9 @@ async def guest_socket(websocket: WebSocket) -> None:
     if guest is None:
         await _reject(websocket, CLOSE_UNAUTHORIZED)
         return
-    async with SessionLocal() as db:
-        ctx = await chat_repo.reservation_context(db, guest.reservation_id)
-        conversation = await chat_repo.ensure_conversation(
-            db, guest.reservation_id, ctx.language, datetime.now(UTC)
-        )
-        await db.commit()
     await _serve(
         websocket,
-        {f"conversation:{conversation.id}"},
-        watchable=False,
+        set(),
+        may_watch=_guest_may_watch(guest.reservation_id),
         still_valid=lambda: _guest_close_code(raw),
     )

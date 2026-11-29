@@ -58,7 +58,7 @@ def test_unknown_case_type_falls_back_to_guest_comms_defaults(playbook):
 # Rule 2 and 8: same problem updates, never duplicates; a different problem is a different case
 def test_same_case_type_twice_gives_one_case(playbook):
     existing = make_case(playbook)
-    a = Analysis(category="new_issue", case_type_id="no_heating_hot_water", summary="still cold")
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", summary="still cold")
     commands = reconcile(guest("still no hot water"), a, [existing], playbook, NOW)
     assert not ops(commands, CreateCase)
     (update,) = ops(commands, UpdateCase)
@@ -82,16 +82,14 @@ def test_unknown_ticket_number_becomes_a_create(playbook):
 
 # Rule 4: priority comes from the playbook; an override needs a stated reason
 def test_priority_comes_from_the_playbook(playbook):
-    a = Analysis(category="new_issue", case_type_id="no_heating_hot_water")
+    a = Analysis(category="new_issue", case_type_id="wifi_internet")
     create = only_create(reconcile(guest(), a, [], playbook, NOW))
-    assert (create.priority, create.priority_reason) == (Priority.high, None)
+    assert (create.priority, create.priority_reason) == (Priority.medium, None)
 
 
 def test_override_with_reason_is_applied_and_recorded(playbook):
     override = PriorityOverride(priority=Priority.urgent, reason="Child with a cold, 15 degrees")
-    a = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", priority_override=override
-    )
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", priority_override=override)
     create = only_create(reconcile(guest(), a, [], playbook, NOW))
     assert create.priority is Priority.urgent
     assert create.priority_reason == "Child with a cold, 15 degrees"
@@ -99,19 +97,15 @@ def test_override_with_reason_is_applied_and_recorded(playbook):
 
 def test_override_without_reason_is_ignored(playbook):
     override = PriorityOverride(priority=Priority.urgent, reason="  ")
-    a = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", priority_override=override
-    )
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", priority_override=override)
     create = only_create(reconcile(guest(), a, [], playbook, NOW))
-    assert create.priority is Priority.high
+    assert create.priority is Priority.medium
 
 
 def test_override_on_an_existing_case_sets_priority_with_reason(playbook):
     existing = make_case(playbook)
     override = PriorityOverride(priority=Priority.urgent, reason="Son has a runny nose")
-    a = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", priority_override=override
-    )
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", priority_override=override)
     commands = reconcile(guest(), a, [existing], playbook, NOW)
     (change,) = ops(commands, SetPriority)
     assert (change.priority, change.reason) == (Priority.urgent, "Son has a runny nose")
@@ -171,7 +165,7 @@ def test_noise_on_an_open_case_only_adds_a_note_and_never_creates(playbook):
 
 
 def test_a_status_update_with_no_open_case_is_kept_for_a_person(playbook):
-    a = Analysis(category="status_update", case_type_id="no_heating_hot_water", summary="News?")
+    a = Analysis(category="status_update", case_type_id="wifi_internet", summary="News?")
     create = only_create(reconcile(guest("any news?"), a, [], playbook, NOW))
     assert (create.case_type_id, [t.kind for t in create.tasks]) == (
         None,
@@ -187,7 +181,7 @@ def test_problem_reported_again_reopens_the_done_fix_task(playbook):
     case = make_case(playbook)
     fix = task_of(case, TaskKind.fix)
     set_status(fix, TaskStatus.done)
-    a = Analysis(category="new_issue", case_type_id="no_heating_hot_water", problem_persists=True)
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", problem_persists=True)
     commands = reconcile(guest("still no heating!"), a, [case], playbook, NOW)
     (reopen,) = ops(commands, Reopen)
     assert reopen.task_id == fix.id
@@ -239,7 +233,7 @@ def test_unknown_sender_without_a_matching_task_is_flagged_not_guessed(playbook)
 
 
 def test_partner_note_without_any_case_becomes_a_case_and_is_never_flagged(playbook):
-    a = Analysis(category="new_issue", case_type_id="no_heating_hot_water", summary="x")
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", summary="x")
     commands = reconcile(partner("something"), a, [], playbook, NOW)
     assert not ops(commands, Flag)
     assert [type(c) for c in commands] == [CreateCase]
@@ -353,7 +347,7 @@ def test_a_second_report_of_the_building_emergency_updates_the_parent(playbook):
 
 def test_every_command_serialises(playbook):
     """Commands are stored in events: they must round-trip through JSON."""
-    a = Analysis(category="new_issue", case_type_id="no_heating_hot_water", summary="x")
+    a = Analysis(category="new_issue", case_type_id="wifi_internet", summary="x")
     for command in reconcile(guest(), a, [], playbook, NOW):
         assert command.model_dump_json()
 
@@ -362,7 +356,7 @@ def test_every_command_serialises(playbook):
 def test_still_broken_on_a_close_proposed_case_reopens_the_case(playbook):
     case = make_case(playbook, status=TicketStatus.close_proposed)
     a = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", problem_persists=True,
+        category="new_issue", case_type_id="wifi_internet", problem_persists=True,
         summary="still cold",
     )  # fmt: skip
     commands = reconcile(guest("still cold"), a, [case], playbook, NOW)
@@ -374,7 +368,7 @@ def test_still_broken_on_a_close_proposed_case_reopens_the_case(playbook):
 def test_still_broken_on_an_open_case_without_a_done_fix_only_updates_it(playbook):
     case = make_case(playbook)
     a = Analysis(
-        category="new_issue", case_type_id="no_heating_hot_water", problem_persists=True,
+        category="new_issue", case_type_id="wifi_internet", problem_persists=True,
         summary="still cold",
     )  # fmt: skip
     commands = reconcile(guest("still cold"), a, [case], playbook, NOW)

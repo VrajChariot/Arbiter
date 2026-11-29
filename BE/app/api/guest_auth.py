@@ -1,14 +1,56 @@
+from zoneinfo import ZoneInfo
+
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.auth import sessions
 from app.auth.cookies import GUEST_COOKIE, delete_session_cookie, set_session_cookie
 from app.auth.deps import CurrentGuest, CurrentStaff, DbDep
-from app.domain.auth import GuestExchangeRequest, GuestLinkResult, GuestMe, Role
+from app.config import get_settings
+from app.domain.auth import (
+    GuestDemoAccount,
+    GuestDemoLoginRequest,
+    GuestExchangeRequest,
+    GuestLinkResult,
+    GuestMe,
+    Role,
+)
 from app.use_cases import guest_links
+
+BERLIN = ZoneInfo("Europe/Berlin")
 
 router = APIRouter(tags=["guest-auth"])
 
 LINK_INVALID = "This link is invalid or has expired"
+
+
+def _require_demo() -> None:
+    if not get_settings().demo_mode:
+        raise HTTPException(status_code=404)
+
+
+@router.get("/api/auth/guest/demo-accounts", operation_id="guestDemoAccounts")
+async def guest_demo_accounts(request: Request, db: DbDep) -> list[GuestDemoAccount]:
+    _require_demo()
+    today = request.app.state.clock.now().astimezone(BERLIN).date()
+    return await guest_links.demo_accounts(db, today)
+
+
+@router.post("/api/auth/guest/demo-login", operation_id="guestDemoLogin")
+async def guest_demo_login(
+    body: GuestDemoLoginRequest, request: Request, response: Response, db: DbDep
+) -> GuestMe:
+    _require_demo()
+    try:
+        raw, expires_at = await guest_links.demo_login(
+            db, body.reservation_id, request.app.state.clock.now()
+        )
+    except guest_links.ReservationNotFound:
+        raise HTTPException(status_code=404, detail="Reservation not found") from None
+    except guest_links.ReservationCancelled:
+        raise HTTPException(status_code=409, detail="Reservation is cancelled") from None
+    await sessions.revoke(db, request.cookies.get(GUEST_COOKIE))
+    set_session_cookie(response, GUEST_COOKIE, raw, expires_at)
+    return await guest_links.guest_me(db, body.reservation_id)
 
 
 @router.post("/api/auth/guest/exchange", operation_id="guestExchange")

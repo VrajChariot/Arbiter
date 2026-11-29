@@ -12,7 +12,16 @@ import { ticketKeys } from './queries'
 type Hold = TicketDetail['unit_holds'][number]
 
 /** Active unit holds of one case, in plain words. Only property management or a manager may release. */
-export function UnitHolds({ holds, lang }: { holds: Hold[]; lang: Lang }) {
+export function UnitHolds({
+  holds,
+  lang,
+  guestOwnerId,
+}: {
+  holds: Hold[]
+  lang: Lang
+  /** The guest's support contact may confirm a unit fix too. */
+  guestOwnerId?: string | null
+}) {
   const me = useMe().data
   const queryClient = useQueryClient()
   const [notes, setNotes] = useState<Record<string, string>>({})
@@ -35,7 +44,10 @@ export function UnitHolds({ holds, lang }: { holds: Hold[]; lang: Lang }) {
     onSuccess: refresh,
   })
 
-  const canRelease = me?.role === 'manager' || me?.team === 'property_management'
+  const canRelease =
+    me?.role === 'manager' ||
+    me?.team === 'property_management' ||
+    (me != null && me.id === guestOwnerId)
 
   return (
     <div className="flex flex-col gap-5">

@@ -36,10 +36,6 @@ class Attention:
     chips: list[str]
 
 
-def in_queue(facts: AttentionFacts) -> bool:
-    return bool(facts.attention_reason) or facts.human_owned or facts.has_open_ticket
-
-
 def score_attention(facts: AttentionFacts) -> Attention:
     score = 0
     chips: list[str] = []

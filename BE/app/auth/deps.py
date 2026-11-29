@@ -1,14 +1,16 @@
+import uuid
 from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.db.models import SessionKind, User
+from app.adapters.db.models import SessionKind, Ticket, User
 from app.auth import sessions
 from app.auth.cookies import GUEST_COOKIE, STAFF_COOKIE
 from app.db import SessionLocal, get_db
 from app.domain.auth import GuestPrincipal, Role, StaffMe
+from app.domain.enums import TicketStatus
 
 DbDep = Annotated[AsyncSession, Depends(get_db)]
 
@@ -45,6 +47,23 @@ def require_roles(*roles: Role) -> Callable[..., StaffMe]:
 
 
 StaffRead = Annotated[StaffMe, Depends(require_roles(Role.specialist, Role.manager))]
+
+
+async def _ticket_for_staff(ticket_id: uuid.UUID, me: StaffRead, db: DbDep) -> Ticket:
+    """A manager gets any ticket; a specialist only tickets they own as guest contact."""
+    ticket = await db.get(Ticket, ticket_id)
+    if ticket is None or (
+        me.role != Role.manager
+        and (
+            ticket.guest_owner_user_id != me.id
+            or ticket.status == TicketStatus.resolved_by_agent  # managers audit these
+        )
+    ):
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return ticket
+
+
+TicketAccess = Annotated[Ticket, Depends(_ticket_for_staff)]
 
 
 async def current_guest(request: Request, db: DbDep) -> GuestPrincipal:

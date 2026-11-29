@@ -13,10 +13,9 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db import chat_repo
-from app.adapters.db.models import Conversation, Message, Ticket, TicketEventRow, User
+from app.adapters.db.models import Conversation, Message, Ticket, TicketEventRow
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.agent.guard import reply_problem
-from app.domain.auth import Role
 from app.domain.enums import (
     ConversationOwner,
     EventActor,
@@ -32,6 +31,7 @@ from app.domain.reconcile import ProposeClose, SetFacts, UpdateTask
 from app.domain.tasks import Case
 from app.ports.llm import LLM, LLMError
 from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
+from app.use_cases.guest_owner import staff_recipients_for_ticket
 
 WORK_KINDS = frozenset({TaskKind.fix, TaskKind.cleaning})
 
@@ -84,14 +84,6 @@ def add_event(
     )
 
 
-async def staff_recipients(db: AsyncSession) -> list[User]:
-    return list(
-        (await db.execute(sa.select(User).where(User.role.in_((Role.specialist, Role.manager)))))
-        .scalars()
-        .all()
-    )
-
-
 async def notify_staff(
     db: AsyncSession,
     notifier: Notifier | None,
@@ -104,16 +96,17 @@ async def notify_staff(
 ) -> list[PendingDelivery]:
     if notifier is None:
         return []
+    recipients = await staff_recipients_for_ticket(db, ticket_id, include_managers=True)
     items = [
         NotificationIn(
             user_id=u.id,
             kind=kind,
             title=title,
             body=body,
-            link=f"/board?ticket={ticket_id}",
+            link=f"/tickets/{ticket_id}",
             ticket_id=ticket_id,
         )
-        for u in await staff_recipients(db)
+        for u in recipients
     ]
     return await notifier.record(db, items, now=now) if items else []
 

@@ -1,6 +1,6 @@
 # Arbiter
 
-Every guest problem, decided and tracked until fixed. One case engine with three views: guest chat and voice, a human ops console, and a self-updating ticket board. Built for the Big Berlin Hack, Arbio track "From Guest Problem to Fixed".
+Every guest problem, decided and tracked until fixed. One case engine with three views: a guest portal (chat and voice, one thread per ticket), a ticket page per case with the live conversation, and a self-updating ticket board. Built for the Big Berlin Hack, Arbio track "From Guest Problem to Fixed".
 
 ## What came from the starter
 
@@ -34,7 +34,7 @@ After any backend API change: run the backend, then `cd FE && pnpm gen` and comm
 | Guest | reusable magic link per reservation, DB session scoped to that reservation | `arbiter_guest` |
 | Field (technicians, cleaning partners, Field Ops) | no login; signed 7-day link per ticket assignment (`/f/:token`) | none |
 
-Two cookie names let a guest tab and a console tab stay open in the same browser. Only token hashes are stored.
+Two cookie names let a guest tab and a staff tab stay open in the same browser. Only token hashes are stored.
 
 Staff users are derived from `BE/data/arbio/people.json` (`app/adapters/arbio_people.py`): Guest Communication employees are specialists, Property Managers and Guest Experience are managers, Field Ops employees and technician / cleaning-partner companies with an email are field users. All staff share `SEED_STAFF_PASSWORD`; field users have no password.
 

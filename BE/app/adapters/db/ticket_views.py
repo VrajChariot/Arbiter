@@ -1,10 +1,13 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Literal
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.adapters.db.models import (
     Conversation,
@@ -17,14 +20,23 @@ from app.adapters.db.models import (
     TicketUnit,
     Unit,
     UnitHold,
+    User,
 )
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.agent.decision import HandoffCard
-from app.domain.chat import GuestCaseStatus, GuestCaseSummary
-from app.domain.enums import CLOSED_STATUSES, MessageRole, TicketEventKind, TicketStatus
+from app.domain.chat import GuestCaseStatus, GuestCaseSummary, GuestTicket
+from app.domain.enums import (
+    CLOSED_STATUSES,
+    ConversationOwner,
+    MessageRole,
+    TicketEventKind,
+    TicketStatus,
+)
 from app.domain.playbook import Playbook
 from app.domain.tasks import Case, lead_task, owner_line
 from app.domain.ticket_views import (
+    AssignmentView,
+    ChildTicketView,
     EventView,
     LlmUsage,
     TaskCounts,
@@ -103,6 +115,67 @@ def _counts(case: Case) -> TaskCounts:
     return TaskCounts(open=len(case.tasks) - done, done=done)
 
 
+@dataclass(frozen=True)
+class _Ownership:
+    """Who a ticket belongs to and what its chat needs, for the board and the ticket header."""
+
+    guest_owner_id: str | None = None
+    guest_owner_name: str | None = None
+    unit_ids: list[str] = field(default_factory=list)
+    attention: str | None = None
+    chat_owner: Literal["agent", "human"] | None = None
+    chat_owner_name: str | None = None
+    guest_title: str | None = None
+    conversation_id: str | None = None
+
+
+async def _ownership(db: AsyncSession, ticket_ids: list[uuid.UUID]) -> dict[uuid.UUID, _Ownership]:
+    """Guest contact, chat owner and unit ids per ticket, in a fixed number of queries."""
+    out = {tid: _Ownership() for tid in ticket_ids}
+    if not ticket_ids:
+        return out
+    guest_owner = aliased(User)
+    chat_owner = aliased(User)
+    rows = await db.execute(
+        sa.select(
+            Ticket.id,
+            Ticket.guest_owner_user_id,
+            guest_owner.name,
+            Conversation.owner,
+            Conversation.attention_reason,
+            chat_owner.name,
+            Ticket.guest_title,
+            Ticket.conversation_id,
+        )
+        .outerjoin(guest_owner, guest_owner.id == Ticket.guest_owner_user_id)
+        .outerjoin(Conversation, Conversation.id == Ticket.conversation_id)
+        .outerjoin(chat_owner, chat_owner.id == Conversation.owner_user_id)
+        .where(Ticket.id.in_(ticket_ids))
+    )
+    for tid, owner_id, owner_name, conv_owner, attention, chat_name, guest_title, conv_id in rows:
+        out[tid] = _Ownership(
+            guest_owner_id=str(owner_id) if owner_id else None,
+            guest_owner_name=owner_name,
+            attention=attention,
+            chat_owner=(
+                None
+                if conv_owner is None
+                else ("human" if conv_owner == ConversationOwner.human else "agent")
+            ),
+            chat_owner_name=chat_name,
+            guest_title=guest_title,
+            conversation_id=str(conv_id) if conv_id else None,
+        )
+    unit_rows = await db.execute(
+        sa.select(TicketUnit.ticket_id, TicketUnit.unit_id)
+        .where(TicketUnit.ticket_id.in_(ticket_ids))
+        .order_by(TicketUnit.unit_id)
+    )
+    for tid, unit_id in unit_rows:
+        out[tid].unit_ids.append(str(unit_id))
+    return out
+
+
 def _summary(
     case: Case,
     *,
@@ -111,6 +184,7 @@ def _summary(
     team_names: dict[str, str],
     issues: list[TicketIssueView],
     now: datetime,
+    ownership: _Ownership,
 ) -> TicketSummary:
     if case.updated_at is None:
         raise ValueError(f"case {case.number} was loaded without updated_at")
@@ -134,6 +208,13 @@ def _summary(
         ),
         issues=issues,
         overdue=any(t.is_open and t.due_at and t.due_at < now for t in case.tasks),
+        guest_owner_id=ownership.guest_owner_id,
+        guest_owner_name=ownership.guest_owner_name,
+        unit_ids=ownership.unit_ids,
+        attention=ownership.attention,
+        chat_owner=ownership.chat_owner,
+        chat_owner_name=ownership.chat_owner_name,
+        guest_title=ownership.guest_title,
     )
 
 
@@ -160,10 +241,26 @@ async def _issues(
 
 
 async def list_tickets(
-    db: AsyncSession, playbook: Playbook, *, now: datetime
+    db: AsyncSession,
+    playbook: Playbook,
+    *,
+    now: datetime,
+    guest_owner_user_id: uuid.UUID | None,
 ) -> list[TicketSummary]:
-    """Every open case and the most recent closed ones (the store decides the cap)."""
+    """Every open case and the most recent closed ones (the store decides the cap).
+
+    `guest_owner_user_id` narrows the list to one guest contact; `None` lists every ticket.
+    """
     cases = await PostgresTicketStore(db).list_cases()
+    ownership = await _ownership(db, [c.id for c in cases])
+    if guest_owner_user_id is not None:
+        # Tickets the agent closed on its own are for managers to audit, not for a specialist.
+        cases = [
+            c
+            for c in cases
+            if ownership[c.id].guest_owner_id == str(guest_owner_user_id)
+            and c.status is not TicketStatus.resolved_by_agent
+        ]
     ids = [c.id for c in cases]
     units, guests = await _names(db, ids)
     issues = await _issues(db, ids)
@@ -176,6 +273,7 @@ async def list_tickets(
             team_names=team_names,
             issues=issues[c.id],
             now=now,
+            ownership=ownership[c.id],
         )
         for c in cases
     ]
@@ -193,6 +291,7 @@ async def get_ticket(
     units, guests = await _names(db, [ticket_id])
     team_names = {t.id: t.name for t in playbook.teams}
     issues = await _issues(db, [ticket_id])
+    ownership = await _ownership(db, [ticket_id])
     summary = _summary(
         case,
         units=units[ticket_id],
@@ -200,6 +299,7 @@ async def get_ticket(
         team_names=team_names,
         issues=issues[ticket_id],
         now=now,
+        ownership=ownership[ticket_id],
     )
     event_rows = (
         (
@@ -270,6 +370,30 @@ async def get_ticket(
         )
         for h in hold_rows
     ]
+    case_type = playbook.case(case.case_type) if case.case_type else None
+    team_reason = (
+        f"Playbook: {case_type.name} goes to {team_names.get(case.team, case.team)}."
+        if case_type is not None
+        else "No case type yet: Guest Communication keeps it."
+    )
+    guest_owner_reason = next(
+        (
+            e.cause
+            for e in reversed(event_rows)
+            if e.kind is TicketEventKind.assigned and (e.data or {}).get("role") == "guest_owner"
+        ),
+        None,
+    )
+    parent = await db.get(Ticket, ticket.parent_id) if ticket.parent_id else None
+    child_rows = (
+        (
+            await db.execute(
+                sa.select(Ticket).where(Ticket.parent_id == ticket_id).order_by(Ticket.number)
+            )
+        )
+        .scalars()
+        .all()
+    )
     state = ticket.state or {}
     return TicketDetail(
         **summary.model_dump(),
@@ -282,6 +406,20 @@ async def get_ticket(
         events=events,
         unit_holds=unit_holds,
         llm=llm,
+        assignment=AssignmentView(
+            team=case.team,
+            team_name=team_names.get(case.team, case.team),
+            team_reason=team_reason,
+            guest_owner_name=summary.guest_owner_name,
+            guest_owner_reason=guest_owner_reason,
+        ),
+        parent_id=str(ticket.parent_id) if ticket.parent_id else None,
+        parent_number=parent.number if parent else None,
+        conversation_id=ownership[ticket_id].conversation_id,
+        children=[
+            ChildTicketView(id=str(c.id), number=c.number, title=c.title, status=c.status)
+            for c in child_rows
+        ],
     )
 
 
@@ -312,12 +450,30 @@ async def list_guest_cases(
     messages: Sequence[Message],
     language: str,
 ) -> list[GuestCaseSummary]:
-    """Guest-facing case cards anchored to the first agent reply that created each case."""
+    """Guest-facing cards for a thread: its own request and any raised by an agent reply here."""
+    conversation = await db.get(Conversation, conversation_id)
+    if conversation is None:
+        return []
+    anchor_by_ticket: dict[str, str] = {}
+    raised: list[uuid.UUID] = []
+    last_agent_id: str | None = None
+    for m in messages:
+        if m.role is MessageRole.agent:
+            last_agent_id = str(m.id)
+            for tid_str in (m.llm_meta or {}).get("ticket_ids") or []:
+                anchor_by_ticket.setdefault(str(tid_str), str(m.id))
+                raised.append(uuid.UUID(str(tid_str)))
+    in_reservation = sa.select(TicketReservation.ticket_id).where(
+        TicketReservation.reservation_id == conversation.reservation_id
+    )
     tickets = (
         (
             await db.execute(
                 sa.select(Ticket)
-                .where(Ticket.conversation_id == conversation_id)
+                .where(
+                    sa.or_(Ticket.conversation_id == conversation_id, Ticket.id.in_(raised)),
+                    Ticket.id.in_(in_reservation),
+                )
                 .order_by(Ticket.number)
             )
         )
@@ -348,14 +504,6 @@ async def list_guest_cases(
     for tid, cnt in event_counts:
         update_counts[tid] = cnt
 
-    anchor_by_ticket: dict[str, str] = {}
-    last_agent_id: str | None = None
-    for m in messages:
-        if m.role is MessageRole.agent:
-            last_agent_id = str(m.id)
-            for tid_str in (m.llm_meta or {}).get("ticket_ids") or []:
-                anchor_by_ticket.setdefault(str(tid_str), str(m.id))
-
     out: list[GuestCaseSummary] = []
     for t in tickets:
         state = t.state or {}
@@ -363,6 +511,7 @@ async def list_guest_cases(
         out.append(
             GuestCaseSummary(
                 id=str(t.id),
+                ticket_id=str(t.id),
                 number=t.number,
                 what=what,
                 next_step=_guest_next_step(t, language),
@@ -373,6 +522,46 @@ async def list_guest_cases(
             )
         )
     return out
+
+
+async def list_guest_tickets(
+    db: AsyncSession, reservation_id: str, *, ticket_id: uuid.UUID | None = None
+) -> list[GuestTicket]:
+    """The reservation's threads as guest requests: open ones first, then newest first."""
+    in_thread = sa.select(Conversation.id).where(Conversation.reservation_id == reservation_id)
+    in_reservation = sa.select(TicketReservation.ticket_id).where(
+        TicketReservation.reservation_id == reservation_id
+    )
+    query = sa.select(Ticket).where(
+        Ticket.conversation_id.in_(in_thread), Ticket.id.in_(in_reservation)
+    )
+    if ticket_id is not None:
+        query = query.where(Ticket.id == ticket_id)
+    query = query.order_by(
+        sa.case((Ticket.status.in_(list(CLOSED_STATUSES)), 1), else_=0),
+        Ticket.updated_at.desc(),
+    )
+    tickets = list((await db.execute(query)).scalars().all())
+    if not tickets:
+        return []
+    latest = await db.execute(
+        sa.select(Message.conversation_id, Message.text)
+        .where(Message.conversation_id.in_(in_thread), Message.role != MessageRole.system)
+        .distinct(Message.conversation_id)
+        .order_by(Message.conversation_id, Message.at.desc(), Message.seq.desc())
+    )
+    last_text: dict[uuid.UUID | None, str] = {cid: text for cid, text in latest.all()}
+    return [
+        GuestTicket(
+            id=str(t.id),
+            number=t.number,
+            title=t.guest_title or t.title,
+            status=_guest_status(t.status),
+            updated_at=t.updated_at,
+            last_message=last_text.get(t.conversation_id),
+        )
+        for t in tickets
+    ]
 
 
 def _llm_usage(events: Sequence[TicketEventRow]) -> LlmUsage:

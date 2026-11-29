@@ -295,3 +295,25 @@ Four independent reviews (agent flow, case engine, auth and realtime, frontend) 
 ### Limits / open
 - Partner notes attach to an open case only when the classifier category is `status_update`, `resolution_signal`, or `noise` (committed `reconcile.py` `_match`). A technician note classified as `new_issue` opens a new case, so S01 can end with two cases (ARB-2 heating, ARB-3 technician). Needs a decision on matching partner notes to the unit's single open case.
 - Shower-story test (plan verification item 5) is `tests/use_cases/test_hold_story.py`. The data pack has no specialist on the `property_management` team, so the test assigns one, as `test_unit_holds` does.
+
+
+## Ticket-centric pivot (28 Nov)
+
+### What changed
+- **One conversation per ticket.** `conversations.reservation_id` is no longer unique; `tickets.conversation_id` is (partial unique index). A guest message either continues a ticket thread (`ticket_id`) or starts a draft that becomes a ticket, merges into the guest's own open case, or stays a draft. Other guests' cases in the same unit are never joined. A case opened by a thread turn gets its own thread (split). `handle_guest_message` has two modes; `AgentDecision.title` gives the guest-facing title (`tickets.guest_title`).
+- **Owned tickets.** `use_cases/guest_owner.py` assigns every guest ticket to the guest-comms specialist with the fewest open tickets (ties: least recently assigned, then name) and writes an `assigned` event with the loads. Specialists see and open only their own tickets (`TicketAccess` in `auth/deps.py`, 404 otherwise); managers see all plus `GET /api/staff/guest-comms-load`. `uv run python -m app.cli assign-guest-owners` backfills.
+- **No Console.** `/tickets` is the board, `/tickets/:ticketId` is the case with its conversation, take over / hand back, "Tell the agent" notes, suggestions, stay context and the agent panel. `/console`, `/board` and `api/console.py` are gone; the routes live in `api/ticket_conversation.py`.
+- **Guest portal.** `/guest/login` (demo picker, `DEMO_MODE=true` only), `/guest` stay, `/guest/booking`, `/guest/support` ticket list, `/guest/support/new`, `/guest/support/:ticketId`. `GET/POST /api/guest/tickets...`, `POST /api/guest/requests` replace the single guest chat endpoints.
+- **Agent context per ticket.** `PUT /api/tickets/:id/agent-context` edits what/why/notes; the agent follows them from its next reply and stops overwriting what/why after a staff edit.
+- **Unit learning loop.** A staff reply can be saved as a unit answer (`learn` on `sendTicketMessage`); `unit_knowledge` feeds the prompt for every later guest of that unit. Managers edit/delete (`/api/unit-knowledge/:id`).
+- **Unit fix.** Auto-hold case types open a child `unit_fix` ticket (internal case type) that holds the unit and emails the Berlin property manager a signed `/fix/:token` link. Proposed holds show "Block unit and request fix". Confirming on the public page releases the hold and resolves the fix ticket; the guest ticket closes by its own rules. The scheduler re-sends the email 15 min after the deadline, then escalates to managers.
+
+### How to test
+- `cd BE && uv run alembic upgrade head && uv run pytest -q`
+- Staff logins use `SEED_STAFF_PASSWORD`: `lena.hartmann@arbio.example`, `tomas.ribeiro@arbio.example` (guest comms), `jonas.albrecht@arbio.example` (manager).
+- Smoke (run against real Gemini, Mailpit at :8025): guest portal sign-in → new request → titled ticket with a guest contact; edit agent context then guest reply uses it; learned towel answer served to another guest of the same unit; "No hot water, boiler F.28" → unit fix email → `/fix/:token` confirm → hold released; demo clock past `due_at + 20 min` → reminder email.
+
+### Limits / open
+- Old shared chat history stays on the lowest-numbered ticket (migration 0012). Re-import and replay for a clean demo.
+- A draft that never becomes a ticket is not restored after a page reload.
+- No manual reassignment of the guest contact yet.

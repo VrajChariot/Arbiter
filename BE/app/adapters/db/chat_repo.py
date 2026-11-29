@@ -1,10 +1,9 @@
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db.models import (
@@ -12,12 +11,16 @@ from app.adapters.db.models import (
     Guest,
     KnowledgeItem,
     Message,
+    Notification,
     Reservation,
+    Suggestion,
+    Ticket,
+    TicketReservation,
     Unit,
 )
 from app.agent.texts import language_or_default
 from app.agent.unit_facts import compact_unit_facts
-from app.domain.enums import MessageRole
+from app.domain.enums import ConversationOwner, MessageRole
 
 
 @dataclass(frozen=True)
@@ -73,27 +76,131 @@ async def reservation_context(db: AsyncSession, reservation_id: str) -> Reservat
     )
 
 
-async def ensure_conversation(
+async def create_conversation(
     db: AsyncSession, reservation_id: str, language: str, now: datetime
 ) -> Conversation:
-    """One conversation per reservation. Race-safe: the insert is ignored if it already exists."""
-    await db.execute(
-        insert(Conversation)
-        .values(
-            id=uuid.uuid4(),
-            reservation_id=reservation_id,
-            language=language,
-            created_at=now,
-            updated_at=now,
-        )
-        .on_conflict_do_nothing(index_elements=["reservation_id"])
+    """A new guest thread. It stays a draft until a ticket binds it."""
+    conversation = Conversation(
+        id=uuid.uuid4(),
+        reservation_id=reservation_id,
+        owner=ConversationOwner.agent,
+        owner_user_id=None,
+        language=language,
+        handoff_card=None,
+        agent_confidence=None,
+        guest_frustration=None,
+        attention_reason=None,
+        created_at=now,
+        updated_at=now,
     )
-    conversation = (
+    db.add(conversation)
+    await db.flush()
+    return conversation
+
+
+async def draft_conversation(
+    db: AsyncSession, reservation_id: str, conversation_id: uuid.UUID
+) -> Conversation | None:
+    """A thread of this reservation that no ticket is bound to."""
+    return (
         await db.execute(
-            sa.select(Conversation).where(Conversation.reservation_id == reservation_id)
+            sa.select(Conversation)
+            .where(Conversation.id == conversation_id)
+            .where(Conversation.reservation_id == reservation_id)
+            .where(~sa.exists().where(Ticket.conversation_id == Conversation.id))
+        )
+    ).scalar_one_or_none()
+
+
+async def ticket_conversation(
+    db: AsyncSession,
+    ticket_id: uuid.UUID,
+    now: datetime,
+    *,
+    create: bool,
+    reservation_id: str | None = None,
+) -> Conversation | None:
+    """The guest thread bound to a ticket. With `create`, a ticket without one gets a new thread.
+
+    The new thread opens on `reservation_id`, or else on the ticket's first reservation.
+    """
+    ticket = await db.get(Ticket, ticket_id)
+    if ticket is None:
+        return None
+    if ticket.conversation_id is not None:
+        return await db.get(Conversation, ticket.conversation_id)
+    if not create:
+        return None
+    if reservation_id is None:
+        reservation_id = (
+            await db.execute(
+                sa.select(TicketReservation.reservation_id)
+                .where(TicketReservation.ticket_id == ticket_id)
+                .order_by(TicketReservation.reservation_id)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    if reservation_id is None:
+        return None
+    guest_language = (
+        await db.execute(
+            sa.select(Guest.language)
+            .join(Reservation, Reservation.guest_id == Guest.id)
+            .where(Reservation.id == reservation_id)
         )
     ).scalar_one()
+    conversation = await create_conversation(
+        db, reservation_id, language_or_default(guest_language), now
+    )
+    ticket.conversation_id = conversation.id
     return conversation
+
+
+async def latest_ticket_conversation(db: AsyncSession, reservation_id: str) -> Conversation | None:
+    """The thread of the reservation's most recently updated ticket that has one."""
+    return (
+        await db.execute(
+            sa.select(Conversation)
+            .join(Ticket, Ticket.conversation_id == Conversation.id)
+            .join(TicketReservation, TicketReservation.ticket_id == Ticket.id)
+            .where(TicketReservation.reservation_id == reservation_id)
+            .order_by(Ticket.updated_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def ticket_in_reservation(
+    db: AsyncSession, ticket_id: uuid.UUID, reservation_id: str
+) -> Ticket | None:
+    """The ticket, if one of its reservations is this one."""
+    return (
+        await db.execute(
+            sa.select(Ticket)
+            .join(TicketReservation, TicketReservation.ticket_id == Ticket.id)
+            .where(Ticket.id == ticket_id, TicketReservation.reservation_id == reservation_id)
+        )
+    ).scalar_one_or_none()
+
+
+async def move_messages(db: AsyncSession, source_id: uuid.UUID, target_id: uuid.UUID) -> None:
+    """Moves a draft's messages, suggestions and notifications to a thread, then drops the draft."""
+    await db.execute(
+        sa.update(Message)
+        .where(Message.conversation_id == source_id)
+        .values(conversation_id=target_id)
+    )
+    await db.execute(
+        sa.update(Suggestion)
+        .where(Suggestion.conversation_id == source_id)
+        .values(conversation_id=target_id)
+    )
+    await db.execute(
+        sa.update(Notification)
+        .where(Notification.conversation_id == source_id)
+        .values(conversation_id=target_id)
+    )
+    await db.execute(sa.delete(Conversation).where(Conversation.id == source_id))
 
 
 async def list_messages(
@@ -125,6 +232,13 @@ async def add_message(
     at: datetime,
     llm_meta: dict[str, Any] | None = None,
 ) -> Message:
+    # A frozen demo clock stamps a guest message with the same `now` the previous agent reply
+    # was given +1 ms of: keep the thread in the order the messages were written.
+    newest = await db.scalar(
+        sa.select(sa.func.max(Message.at)).where(Message.conversation_id == conversation_id)
+    )
+    if newest is not None and at < newest:
+        at = newest + timedelta(milliseconds=1)
     message = Message(
         id=uuid.uuid4(),
         conversation_id=conversation_id,

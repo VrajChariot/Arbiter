@@ -38,7 +38,7 @@ async def test_board_lists_case_with_what_why_and_usage(client, db, marco, playb
             {
                 "reply": "We are on it.",
                 "category": "new_issue",
-                "case_type_id": "no_heating_hot_water",
+                "case_type_id": "wifi_internet",
                 "summary": "No hot water",
                 "what": "Hot water is off.",
                 "why": "Guest cannot shower.",

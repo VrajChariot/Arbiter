@@ -27,7 +27,7 @@ from app.adapters.db.models import (
 from app.auth.passwords import hash_password
 from app.cli import apply_staff
 from app.domain.auth import Role
-from app.domain.enums import TaskKind, TaskStatus, TicketEventKind
+from app.domain.enums import TaskKind, TicketEventKind, TicketStatus
 from app.ports.llm import LLMResult, Tier
 from app.runtime.scheduler import tick
 from app.use_cases.handle_guest_message import handle_guest_message
@@ -117,11 +117,15 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
     unit_id = (
         await db.execute(sa.select(Reservation.unit_id).where(Reservation.id == RSV))
     ).scalar_one()
+    # The apartment ticket exists from the start and carries the suggestion to block the unit.
+    fix_ticket = (
+        await db.execute(select(Ticket).where(Ticket.parent_id == ticket.id))
+    ).scalar_one()
     suggested = (
         (
             await db.execute(
                 select(TicketEventRow).where(
-                    TicketEventRow.ticket_id == ticket.id,
+                    TicketEventRow.ticket_id == fix_ticket.id,
                     TicketEventRow.kind == TicketEventKind.check_flag,
                 )
             )
@@ -131,17 +135,24 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
     )
     assert any(r.data.get("code") == "hold_suggested" for r in suggested)
     assert (await db.execute(select(UnitHold))).scalars().all() == []
-
-    # Give the fix task no due date so the escalation trigger is the hold's age limit.
-    await db.execute(sa.update(TaskRow).where(TaskRow.ticket_id == ticket.id).values(due_at=None))
-    await db.commit()
+    # The on-site work is on the apartment ticket, not on the guest ticket.
+    guest_tasks = (
+        (await db.execute(select(TaskRow).where(TaskRow.ticket_id == ticket.id))).scalars().all()
+    )
+    assert {t.kind for t in guest_tasks if t.blocks_closure} == {TaskKind.guest_contact}
+    assert {
+        t.team
+        for t in (
+            await db.execute(select(TaskRow).where(TaskRow.ticket_id == fix_ticket.id))
+        ).scalars()
+    } >= {"property_management", "maintenance"}
 
     # 2. The manager places the hold through the API.
     await _login(client, MANAGER_EMAIL)
     placed = await client.post(
         "/api/unit-holds",
         json={
-            "ticket_id": str(ticket.id),
+            "ticket_id": str(fix_ticket.id),
             "unit_id": unit_id,
             "kind": "defect",
             "reason": "Shower has no hot water",
@@ -150,12 +161,14 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
     assert placed.status_code == 201, placed.text
     hold = placed.json()
     assert hold["status"] == "active"
+    assert hold["ticket_id"] == str(fix_ticket.id)
     avail = await client.get(
         f"/api/units/{unit_id}/availability", params={"from": "2026-12-01", "to": "2026-12-05"}
     )
     assert avail.json()["offerable"] is False
 
-    # 3. A guest arrives in the held unit within a week: central ops gets a task and a flag.
+    # 3. A guest arrives in the held unit within a week: central ops gets a task and a flag on the
+    # unit fix ticket that holds it.
     guest_id = (
         await db.execute(sa.select(Reservation.guest_id).where(Reservation.id == RSV))
     ).scalar_one()
@@ -177,7 +190,7 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
         (
             await db.execute(
                 select(TaskRow).where(
-                    TaskRow.ticket_id == ticket.id,
+                    TaskRow.ticket_id == fix_ticket.id,
                     TaskRow.playbook_step == "relocate_arriving_guest",
                 )
             )
@@ -191,7 +204,7 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
         (
             await db.execute(
                 select(TicketEventRow).where(
-                    TicketEventRow.ticket_id == ticket.id,
+                    TicketEventRow.ticket_id == fix_ticket.id,
                     TicketEventRow.kind == TicketEventKind.check_flag,
                 )
             )
@@ -218,7 +231,7 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
         (
             await db.execute(
                 select(TicketEventRow).where(
-                    TicketEventRow.ticket_id == ticket.id,
+                    TicketEventRow.ticket_id == fix_ticket.id,
                     TicketEventRow.kind == TicketEventKind.hold_escalated,
                 )
             )
@@ -226,7 +239,20 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
         .scalars()
         .all()
     )
-    assert sorted(e.data["step"] for e in escalations) == [0, 1]
+    assert sorted(e.data["step"] for e in escalations) == [1]
+    reminded = (
+        (
+            await db.execute(
+                select(TicketEventRow).where(
+                    TicketEventRow.ticket_id == fix_ticket.id,
+                    TicketEventRow.kind == TicketEventKind.fix_reminded,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(reminded) == 1
 
     async def recipients(kind: str, step_text: str) -> set[str]:
         rows = (
@@ -243,33 +269,25 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
         )
         return {str(r.user_id) for r in rows}
 
-    specialists = {
-        str(u.id)
-        for u in (
-            await db.execute(
-                select(User).where(User.role == Role.specialist, User.team == "property_management")
-            )
-        ).scalars()
-    }
     managers = {
         str(u.id)
         for u in (await db.execute(select(User).where(User.role == Role.manager))).scalars()
     }
-    assert specialists and managers
-    step0_users = await recipients("hold_escalated", "(step 0)")
+    assert managers
+    reminder_users = {
+        str(r.user_id)
+        for r in (
+            (await db.execute(select(Notification).where(Notification.kind == "fix_reminder")))
+            .scalars()
+            .all()
+        )
+    }
+    assert reminder_users
     step1_users = await recipients("hold_escalated", "(step 1)")
-    assert step0_users == specialists
     assert step1_users == managers
 
-    # 5. Release is refused while the fix is open, and needs a note once it is done.
-    early = await client.post(f"/api/unit-holds/{hold['id']}/release", json={"note": "too early"})
-    assert early.status_code == 409
-    await db.execute(
-        sa.update(TaskRow)
-        .where(TaskRow.ticket_id == ticket.id, TaskRow.kind == TaskKind.fix)
-        .values(status=TaskStatus.done)
-    )
-    await db.commit()
+    # 5. A colleague confirms the fix by releasing: it needs a note, resolves the fix ticket and
+    # frees the unit.
     blank = await client.post(f"/api/unit-holds/{hold['id']}/release", json={"note": "  "})
     assert blank.status_code == 422
     released = await client.post(
@@ -282,3 +300,5 @@ async def test_shower_hold_story(client, db, session_factory, playbook):
     )
     assert free.json()["held"] is False
     assert uuid.UUID(released.json()["id"]) == uuid.UUID(hold["id"])
+    await db.refresh(fix_ticket)
+    assert fix_ticket.status is TicketStatus.resolved

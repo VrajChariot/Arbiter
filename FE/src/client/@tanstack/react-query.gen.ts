@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { approveOutbound, closeUnit, confirmTicketClose, consoleQueue, conversationContext, demoAdvance, demoSetClock, demoState, getConversation, getFieldTask, getPlaybook, getTicket, guestConversation, guestExchange, guestLogout, guestMe, health, issueGuestLink, listNotifications, listOutbound, listStaff, listTickets, listUnitHolds, listUnitReservations, listUnits, login, loginVerify, logout, me, metricsSummary, nudgeAgent, type Options, placeUnitHold, proposeHoldRelease, readNotification, rejectOutbound, rejectTicketClose, release, releaseUnitHold, replyFieldTask, sendGuestMessage, sendHumanMessage, simulateFieldReply, takeover, unitAvailability, updateTask, updateTicket, voiceToken } from '../sdk.gen';
-import type { ApproveOutboundData, ApproveOutboundError, ApproveOutboundResponse, CloseUnitData, CloseUnitError, CloseUnitResponse, ConfirmTicketCloseData, ConfirmTicketCloseError, ConfirmTicketCloseResponse, ConsoleQueueData, ConsoleQueueResponse, ConversationContextData, ConversationContextError, ConversationContextResponse, DemoAdvanceData, DemoAdvanceError, DemoAdvanceResponse, DemoSetClockData, DemoSetClockError, DemoSetClockResponse, DemoStateData, DemoStateResponse, GetConversationData, GetConversationError, GetConversationResponse, GetFieldTaskData, GetFieldTaskError, GetFieldTaskResponse, GetPlaybookData, GetPlaybookResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestConversationData, GuestConversationResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListOutboundData, ListOutboundError, ListOutboundResponse, ListStaffData, ListStaffResponse, ListTicketsData, ListTicketsResponse, ListUnitHoldsData, ListUnitHoldsError, ListUnitHoldsResponse, ListUnitReservationsData, ListUnitReservationsError, ListUnitReservationsResponse, ListUnitsData, ListUnitsResponse, LoginData, LoginError, LoginResponse, LoginVerifyData, LoginVerifyError, LoginVerifyResponse, LogoutData, LogoutResponse, MeData, MeResponse, MetricsSummaryData, MetricsSummaryResponse, NudgeAgentData, NudgeAgentError, NudgeAgentResponse, PlaceUnitHoldData, PlaceUnitHoldError, PlaceUnitHoldResponse, ProposeHoldReleaseData, ProposeHoldReleaseError, ProposeHoldReleaseResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, RejectOutboundData, RejectOutboundError, RejectOutboundResponse, RejectTicketCloseData, RejectTicketCloseError, RejectTicketCloseResponse, ReleaseData, ReleaseError, ReleaseResponse, ReleaseUnitHoldData, ReleaseUnitHoldError, ReleaseUnitHoldResponse, ReplyFieldTaskData, ReplyFieldTaskError, ReplyFieldTaskResponse, SendGuestMessageData, SendGuestMessageError, SendGuestMessageResponse, SendHumanMessageData, SendHumanMessageError, SendHumanMessageResponse, SimulateFieldReplyData, SimulateFieldReplyError, SimulateFieldReplyResponse, TakeoverData, TakeoverError, TakeoverResponse2, UnitAvailabilityData, UnitAvailabilityError, UnitAvailabilityResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse, UpdateTicketData, UpdateTicketError, UpdateTicketResponse, VoiceTokenData, VoiceTokenResponse } from '../types.gen';
+import { approveOutbound, closeUnit, confirmFix, confirmTicketClose, deleteUnitKnowledge, demoAdvance, demoSetClock, demoState, getAgentContext, getFieldTask, getFixRequest, getPlaybook, getTicket, getTicketConversation, guestBooking, guestCommsLoad, guestDemoAccounts, guestDemoLogin, guestExchange, guestLogout, guestMe, guestTicket, guestTickets, handBackTicket, health, issueGuestLink, listNotifications, listOutbound, listStaff, listTickets, listUnitHolds, listUnitKnowledge, listUnitReservations, listUnits, login, loginVerify, logout, me, metricsSummary, type Options, placeUnitHold, proposeHoldRelease, readNotification, rejectOutbound, rejectTicketClose, releaseUnitHold, replyFieldTask, reportFixPending, sendGuestTicketMessage, sendTicketMessage, simulateFieldReply, startGuestRequest, steerAgent, takeoverTicket, unitAvailability, updateAgentContext, updateTask, updateTicket, updateUnitKnowledge, voiceToken } from '../sdk.gen';
+import type { ApproveOutboundData, ApproveOutboundError, ApproveOutboundResponse, CloseUnitData, CloseUnitError, CloseUnitResponse, ConfirmFixData, ConfirmFixError, ConfirmFixResponse, ConfirmTicketCloseData, ConfirmTicketCloseError, ConfirmTicketCloseResponse, DeleteUnitKnowledgeData, DeleteUnitKnowledgeError, DeleteUnitKnowledgeResponse, DemoAdvanceData, DemoAdvanceError, DemoAdvanceResponse, DemoSetClockData, DemoSetClockError, DemoSetClockResponse, DemoStateData, DemoStateResponse, GetAgentContextData, GetAgentContextError, GetAgentContextResponse, GetFieldTaskData, GetFieldTaskError, GetFieldTaskResponse, GetFixRequestData, GetFixRequestError, GetFixRequestResponse, GetPlaybookData, GetPlaybookResponse, GetTicketConversationData, GetTicketConversationError, GetTicketConversationResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestBookingData, GuestBookingResponse, GuestCommsLoadData, GuestCommsLoadResponse, GuestDemoAccountsData, GuestDemoAccountsResponse, GuestDemoLoginData, GuestDemoLoginError, GuestDemoLoginResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, GuestTicketData, GuestTicketError, GuestTicketResponse, GuestTicketsData, GuestTicketsResponse, HandBackTicketData, HandBackTicketError, HandBackTicketResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListOutboundData, ListOutboundError, ListOutboundResponse, ListStaffData, ListStaffResponse, ListTicketsData, ListTicketsResponse, ListUnitHoldsData, ListUnitHoldsError, ListUnitHoldsResponse, ListUnitKnowledgeData, ListUnitKnowledgeError, ListUnitKnowledgeResponse, ListUnitReservationsData, ListUnitReservationsError, ListUnitReservationsResponse, ListUnitsData, ListUnitsResponse, LoginData, LoginError, LoginResponse, LoginVerifyData, LoginVerifyError, LoginVerifyResponse, LogoutData, LogoutResponse, MeData, MeResponse, MetricsSummaryData, MetricsSummaryResponse, PlaceUnitHoldData, PlaceUnitHoldError, PlaceUnitHoldResponse, ProposeHoldReleaseData, ProposeHoldReleaseError, ProposeHoldReleaseResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, RejectOutboundData, RejectOutboundError, RejectOutboundResponse, RejectTicketCloseData, RejectTicketCloseError, RejectTicketCloseResponse, ReleaseUnitHoldData, ReleaseUnitHoldError, ReleaseUnitHoldResponse, ReplyFieldTaskData, ReplyFieldTaskError, ReplyFieldTaskResponse, ReportFixPendingData, ReportFixPendingError, ReportFixPendingResponse, SendGuestTicketMessageData, SendGuestTicketMessageError, SendGuestTicketMessageResponse, SendTicketMessageData, SendTicketMessageError, SendTicketMessageResponse, SimulateFieldReplyData, SimulateFieldReplyError, SimulateFieldReplyResponse, StartGuestRequestData, StartGuestRequestError, StartGuestRequestResponse, SteerAgentData, SteerAgentError, SteerAgentResponse, TakeoverTicketData, TakeoverTicketError, TakeoverTicketResponse, UnitAvailabilityData, UnitAvailabilityError, UnitAvailabilityResponse, UpdateAgentContextData, UpdateAgentContextError, UpdateAgentContextResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse, UpdateTicketData, UpdateTicketError, UpdateTicketResponse, UpdateUnitKnowledgeData, UpdateUnitKnowledgeError, UpdateUnitKnowledgeResponse, VoiceTokenData, VoiceTokenResponse } from '../types.gen';
 
 /**
  * Login
@@ -108,6 +108,41 @@ export const meOptions = (options?: Options<MeData>) => queryOptions<MeResponse,
     queryKey: meQueryKey(options)
 });
 
+export const guestDemoAccountsQueryKey = (options?: Options<GuestDemoAccountsData>) => createQueryKey('guestDemoAccounts', options);
+
+/**
+ * Guest Demo Accounts
+ */
+export const guestDemoAccountsOptions = (options?: Options<GuestDemoAccountsData>) => queryOptions<GuestDemoAccountsResponse, DefaultError, GuestDemoAccountsResponse, ReturnType<typeof guestDemoAccountsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await guestDemoAccounts({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: guestDemoAccountsQueryKey(options)
+});
+
+/**
+ * Guest Demo Login
+ */
+export const guestDemoLoginMutation = (options?: Partial<Options<GuestDemoLoginData>>): UseMutationOptions<GuestDemoLoginResponse, GuestDemoLoginError, Options<GuestDemoLoginData>> => {
+    const mutationOptions: UseMutationOptions<GuestDemoLoginResponse, GuestDemoLoginError, Options<GuestDemoLoginData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await guestDemoLogin({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 /**
  * Guest Exchange
  */
@@ -195,14 +230,14 @@ export const getPlaybookOptions = (options?: Options<GetPlaybookData>) => queryO
     queryKey: getPlaybookQueryKey(options)
 });
 
-export const guestConversationQueryKey = (options?: Options<GuestConversationData>) => createQueryKey('guestConversation', options);
+export const guestBookingQueryKey = (options?: Options<GuestBookingData>) => createQueryKey('guestBooking', options);
 
 /**
- * Guest Conversation
+ * Guest Booking
  */
-export const guestConversationOptions = (options?: Options<GuestConversationData>) => queryOptions<GuestConversationResponse, DefaultError, GuestConversationResponse, ReturnType<typeof guestConversationQueryKey>>({
+export const guestBookingOptions = (options?: Options<GuestBookingData>) => queryOptions<GuestBookingResponse, DefaultError, GuestBookingResponse, ReturnType<typeof guestBookingQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await guestConversation({
+        const { data } = await guestBooking({
             ...options,
             ...queryKey[0],
             signal,
@@ -210,16 +245,69 @@ export const guestConversationOptions = (options?: Options<GuestConversationData
         });
         return data;
     },
-    queryKey: guestConversationQueryKey(options)
+    queryKey: guestBookingQueryKey(options)
+});
+
+export const guestTicketsQueryKey = (options?: Options<GuestTicketsData>) => createQueryKey('guestTickets', options);
+
+/**
+ * Guest Tickets
+ */
+export const guestTicketsOptions = (options?: Options<GuestTicketsData>) => queryOptions<GuestTicketsResponse, DefaultError, GuestTicketsResponse, ReturnType<typeof guestTicketsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await guestTickets({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: guestTicketsQueryKey(options)
+});
+
+export const guestTicketQueryKey = (options: Options<GuestTicketData>) => createQueryKey('guestTicket', options);
+
+/**
+ * Guest Ticket
+ */
+export const guestTicketOptions = (options: Options<GuestTicketData>) => queryOptions<GuestTicketResponse, GuestTicketError, GuestTicketResponse, ReturnType<typeof guestTicketQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await guestTicket({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: guestTicketQueryKey(options)
 });
 
 /**
- * Send Guest Message
+ * Send Guest Ticket Message
  */
-export const sendGuestMessageMutation = (options?: Partial<Options<SendGuestMessageData>>): UseMutationOptions<SendGuestMessageResponse, SendGuestMessageError, Options<SendGuestMessageData>> => {
-    const mutationOptions: UseMutationOptions<SendGuestMessageResponse, SendGuestMessageError, Options<SendGuestMessageData>> = {
+export const sendGuestTicketMessageMutation = (options?: Partial<Options<SendGuestTicketMessageData>>): UseMutationOptions<SendGuestTicketMessageResponse, SendGuestTicketMessageError, Options<SendGuestTicketMessageData>> => {
+    const mutationOptions: UseMutationOptions<SendGuestTicketMessageResponse, SendGuestTicketMessageError, Options<SendGuestTicketMessageData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await sendGuestMessage({
+            const { data } = await sendGuestTicketMessage({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Start Guest Request
+ */
+export const startGuestRequestMutation = (options?: Partial<Options<StartGuestRequestData>>): UseMutationOptions<StartGuestRequestResponse, StartGuestRequestError, Options<StartGuestRequestData>> => {
+    const mutationOptions: UseMutationOptions<StartGuestRequestResponse, StartGuestRequestError, Options<StartGuestRequestData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await startGuestRequest({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -408,6 +496,26 @@ export const listStaffOptions = (options?: Options<ListStaffData>) => queryOptio
         return data;
     },
     queryKey: listStaffQueryKey(options)
+});
+
+export const guestCommsLoadQueryKey = (options?: Options<GuestCommsLoadData>) => createQueryKey('guestCommsLoad', options);
+
+/**
+ * Guest Comms Load
+ *
+ * Open tickets per guest-communication specialist, for the manager's team-load strip.
+ */
+export const guestCommsLoadOptions = (options?: Options<GuestCommsLoadData>) => queryOptions<GuestCommsLoadResponse, DefaultError, GuestCommsLoadResponse, ReturnType<typeof guestCommsLoadQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await guestCommsLoad({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: guestCommsLoadQueryKey(options)
 });
 
 export const listNotificationsQueryKey = (options?: Options<ListNotificationsData>) => createQueryKey('listNotifications', options);
@@ -724,14 +832,14 @@ export const voiceTokenMutation = (options?: Partial<Options<VoiceTokenData>>): 
     return mutationOptions;
 };
 
-export const consoleQueueQueryKey = (options?: Options<ConsoleQueueData>) => createQueryKey('consoleQueue', options);
+export const getTicketConversationQueryKey = (options: Options<GetTicketConversationData>) => createQueryKey('getTicketConversation', options);
 
 /**
- * Console Queue
+ * Get Ticket Conversation
  */
-export const consoleQueueOptions = (options?: Options<ConsoleQueueData>) => queryOptions<ConsoleQueueResponse, DefaultError, ConsoleQueueResponse, ReturnType<typeof consoleQueueQueryKey>>({
+export const getTicketConversationOptions = (options: Options<GetTicketConversationData>) => queryOptions<GetTicketConversationResponse, GetTicketConversationError, GetTicketConversationResponse, ReturnType<typeof getTicketConversationQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await consoleQueue({
+        const { data } = await getTicketConversation({
             ...options,
             ...queryKey[0],
             signal,
@@ -739,52 +847,16 @@ export const consoleQueueOptions = (options?: Options<ConsoleQueueData>) => quer
         });
         return data;
     },
-    queryKey: consoleQueueQueryKey(options)
-});
-
-export const getConversationQueryKey = (options: Options<GetConversationData>) => createQueryKey('getConversation', options);
-
-/**
- * Get Conversation
- */
-export const getConversationOptions = (options: Options<GetConversationData>) => queryOptions<GetConversationResponse, GetConversationError, GetConversationResponse, ReturnType<typeof getConversationQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getConversation({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: getConversationQueryKey(options)
-});
-
-export const conversationContextQueryKey = (options: Options<ConversationContextData>) => createQueryKey('conversationContext', options);
-
-/**
- * Conversation Context
- */
-export const conversationContextOptions = (options: Options<ConversationContextData>) => queryOptions<ConversationContextResponse, ConversationContextError, ConversationContextResponse, ReturnType<typeof conversationContextQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await conversationContext({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: conversationContextQueryKey(options)
+    queryKey: getTicketConversationQueryKey(options)
 });
 
 /**
- * Takeover
+ * Takeover Ticket
  */
-export const takeoverMutation = (options?: Partial<Options<TakeoverData>>): UseMutationOptions<TakeoverResponse2, TakeoverError, Options<TakeoverData>> => {
-    const mutationOptions: UseMutationOptions<TakeoverResponse2, TakeoverError, Options<TakeoverData>> = {
+export const takeoverTicketMutation = (options?: Partial<Options<TakeoverTicketData>>): UseMutationOptions<TakeoverTicketResponse, TakeoverTicketError, Options<TakeoverTicketData>> => {
+    const mutationOptions: UseMutationOptions<TakeoverTicketResponse, TakeoverTicketError, Options<TakeoverTicketData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await takeover({
+            const { data } = await takeoverTicket({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -796,12 +868,12 @@ export const takeoverMutation = (options?: Partial<Options<TakeoverData>>): UseM
 };
 
 /**
- * Release
+ * Hand Back Ticket
  */
-export const releaseMutation = (options?: Partial<Options<ReleaseData>>): UseMutationOptions<ReleaseResponse, ReleaseError, Options<ReleaseData>> => {
-    const mutationOptions: UseMutationOptions<ReleaseResponse, ReleaseError, Options<ReleaseData>> = {
+export const handBackTicketMutation = (options?: Partial<Options<HandBackTicketData>>): UseMutationOptions<HandBackTicketResponse, HandBackTicketError, Options<HandBackTicketData>> => {
+    const mutationOptions: UseMutationOptions<HandBackTicketResponse, HandBackTicketError, Options<HandBackTicketData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await release({
+            const { data } = await handBackTicket({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -813,12 +885,12 @@ export const releaseMutation = (options?: Partial<Options<ReleaseData>>): UseMut
 };
 
 /**
- * Nudge Agent
+ * Steer Agent
  */
-export const nudgeAgentMutation = (options?: Partial<Options<NudgeAgentData>>): UseMutationOptions<NudgeAgentResponse, NudgeAgentError, Options<NudgeAgentData>> => {
-    const mutationOptions: UseMutationOptions<NudgeAgentResponse, NudgeAgentError, Options<NudgeAgentData>> = {
+export const steerAgentMutation = (options?: Partial<Options<SteerAgentData>>): UseMutationOptions<SteerAgentResponse, SteerAgentError, Options<SteerAgentData>> => {
+    const mutationOptions: UseMutationOptions<SteerAgentResponse, SteerAgentError, Options<SteerAgentData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await nudgeAgent({
+            const { data } = await steerAgent({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -830,12 +902,151 @@ export const nudgeAgentMutation = (options?: Partial<Options<NudgeAgentData>>): 
 };
 
 /**
- * Send Human Message
+ * Send Ticket Message
  */
-export const sendHumanMessageMutation = (options?: Partial<Options<SendHumanMessageData>>): UseMutationOptions<SendHumanMessageResponse, SendHumanMessageError, Options<SendHumanMessageData>> => {
-    const mutationOptions: UseMutationOptions<SendHumanMessageResponse, SendHumanMessageError, Options<SendHumanMessageData>> = {
+export const sendTicketMessageMutation = (options?: Partial<Options<SendTicketMessageData>>): UseMutationOptions<SendTicketMessageResponse, SendTicketMessageError, Options<SendTicketMessageData>> => {
+    const mutationOptions: UseMutationOptions<SendTicketMessageResponse, SendTicketMessageError, Options<SendTicketMessageData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await sendHumanMessage({
+            const { data } = await sendTicketMessage({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getAgentContextQueryKey = (options: Options<GetAgentContextData>) => createQueryKey('getAgentContext', options);
+
+/**
+ * Get Agent Context
+ */
+export const getAgentContextOptions = (options: Options<GetAgentContextData>) => queryOptions<GetAgentContextResponse, GetAgentContextError, GetAgentContextResponse, ReturnType<typeof getAgentContextQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAgentContext({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAgentContextQueryKey(options)
+});
+
+/**
+ * Update Agent Context
+ */
+export const updateAgentContextMutation = (options?: Partial<Options<UpdateAgentContextData>>): UseMutationOptions<UpdateAgentContextResponse, UpdateAgentContextError, Options<UpdateAgentContextData>> => {
+    const mutationOptions: UseMutationOptions<UpdateAgentContextResponse, UpdateAgentContextError, Options<UpdateAgentContextData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateAgentContext({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listUnitKnowledgeQueryKey = (options: Options<ListUnitKnowledgeData>) => createQueryKey('listUnitKnowledge', options);
+
+/**
+ * List Unit Knowledge
+ */
+export const listUnitKnowledgeOptions = (options: Options<ListUnitKnowledgeData>) => queryOptions<ListUnitKnowledgeResponse, ListUnitKnowledgeError, ListUnitKnowledgeResponse, ReturnType<typeof listUnitKnowledgeQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listUnitKnowledge({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listUnitKnowledgeQueryKey(options)
+});
+
+/**
+ * Delete Unit Knowledge
+ */
+export const deleteUnitKnowledgeMutation = (options?: Partial<Options<DeleteUnitKnowledgeData>>): UseMutationOptions<DeleteUnitKnowledgeResponse, DeleteUnitKnowledgeError, Options<DeleteUnitKnowledgeData>> => {
+    const mutationOptions: UseMutationOptions<DeleteUnitKnowledgeResponse, DeleteUnitKnowledgeError, Options<DeleteUnitKnowledgeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteUnitKnowledge({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Unit Knowledge
+ */
+export const updateUnitKnowledgeMutation = (options?: Partial<Options<UpdateUnitKnowledgeData>>): UseMutationOptions<UpdateUnitKnowledgeResponse, UpdateUnitKnowledgeError, Options<UpdateUnitKnowledgeData>> => {
+    const mutationOptions: UseMutationOptions<UpdateUnitKnowledgeResponse, UpdateUnitKnowledgeError, Options<UpdateUnitKnowledgeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateUnitKnowledge({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getFixRequestQueryKey = (options: Options<GetFixRequestData>) => createQueryKey('getFixRequest', options);
+
+/**
+ * Get Fix Request
+ */
+export const getFixRequestOptions = (options: Options<GetFixRequestData>) => queryOptions<GetFixRequestResponse, GetFixRequestError, GetFixRequestResponse, ReturnType<typeof getFixRequestQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getFixRequest({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getFixRequestQueryKey(options)
+});
+
+/**
+ * Confirm Fix
+ */
+export const confirmFixMutation = (options?: Partial<Options<ConfirmFixData>>): UseMutationOptions<ConfirmFixResponse, ConfirmFixError, Options<ConfirmFixData>> => {
+    const mutationOptions: UseMutationOptions<ConfirmFixResponse, ConfirmFixError, Options<ConfirmFixData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await confirmFix({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Report Fix Pending
+ */
+export const reportFixPendingMutation = (options?: Partial<Options<ReportFixPendingData>>): UseMutationOptions<ReportFixPendingResponse, ReportFixPendingError, Options<ReportFixPendingData>> => {
+    const mutationOptions: UseMutationOptions<ReportFixPendingResponse, ReportFixPendingError, Options<ReportFixPendingData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await reportFixPending({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

@@ -228,7 +228,8 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
         // Navigation still proceeds even if marking read fails transiently.
       }
     }
-    if (item.link) navigate(item.link)
+    const target = item.link ?? (item.ticket_id ? `/tickets/${item.ticket_id}` : null)
+    if (target) navigate(target)
   }
 
   const signOut = async () => {
@@ -244,8 +245,7 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
   }
 
   const tabs = [
-    { to: '/console', label: t('en', 'nav.console'), show: true },
-    { to: '/board', label: t('en', 'nav.board'), show: true },
+    { to: '/tickets', label: t('en', 'nav.tickets'), show: true },
     { to: '/manager', label: t('en', 'nav.manager'), show: me.role === 'manager' },
   ].filter((tab) => tab.show)
 

@@ -44,6 +44,33 @@ class GuestMe(BaseModel):
     check_out: date
 
 
+class GuestDemoAccount(BaseModel):
+    reservation_id: str
+    guest_name: str
+    unit_name: str
+    check_in: date
+    check_out: date
+    stay: Literal["in_house", "upcoming", "past"]
+    language: str  # the guest's language code, shown in the demo picker
+
+
+class GuestDemoLoginRequest(BaseModel):
+    reservation_id: str
+
+
+class GuestBooking(BaseModel):
+    reservation_id: str
+    guest_first_name: str
+    unit_name: str
+    address: str
+    city: str
+    check_in: date
+    check_out: date
+    nights: int
+    guests: int
+    language: str
+
+
 class GuestExchangeRequest(BaseModel):
     token: str
 

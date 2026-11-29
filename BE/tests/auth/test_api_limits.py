@@ -57,7 +57,7 @@ async def test_login_is_rate_limited_per_ip_and_email(client, marco):
 async def test_guest_messages_are_rate_limited(client):
     app.state.llm.outcomes = [decision()]
     for _ in range(10):
-        assert (await client.post("/api/guest/messages", json={"text": "hi"})).status_code == 200
-    r = await client.post("/api/guest/messages", json={"text": "hi"})
+        assert (await client.post("/api/guest/requests", json={"text": "hi"})).status_code == 200
+    r = await client.post("/api/guest/requests", json={"text": "hi"})
     assert r.status_code == 429
     assert int(r.headers["Retry-After"]) > 0

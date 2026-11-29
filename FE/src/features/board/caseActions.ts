@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@
 import {
   confirmTicketClose,
   listStaff,
+  placeUnitHold,
   rejectTicketClose,
   simulateFieldReply,
   updateTask,
@@ -126,4 +127,22 @@ export function useCaseActions(ticket: TicketDetail): CaseActions {
     busy: [...all, editTask].some((m) => m.isPending),
     errors: shared.filter((m) => m.isError).map((m) => m.error),
   }
+}
+
+/** Blocks the ticket's unit and opens its fix ticket: the `propose` hold a specialist confirms with one click. */
+export function useBlockUnit(ticket: TicketDetail) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const unitId = ticket.unit_ids?.[0]
+      if (!unitId) throw new Error('This ticket has no unit')
+      return (
+        await placeUnitHold({
+          body: { ticket_id: ticket.id, unit_id: unitId, kind: 'defect', reason: ticket.title },
+          throwOnError: true,
+        })
+      ).data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ticketKeys.all }),
+  })
 }

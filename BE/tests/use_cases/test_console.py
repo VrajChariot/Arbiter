@@ -3,7 +3,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.adapters.db.models import Conversation, Message, Suggestion, User
+from app.adapters.db.models import Conversation, Message, Suggestion, Ticket, User
 from app.domain.auth import Role, StaffMe
 from app.domain.console import HumanMessageBody
 from app.domain.enums import ConversationOwner, MessageRole, SuggestionOutcome
@@ -36,6 +36,17 @@ async def _conversation(db, llm, playbook, now) -> Conversation:
     return await db.get(Conversation, result.conversation_id)
 
 
+def _pests_llm() -> FakeLLM:
+    """A guest with a pest problem: opens one ticket, which the staff reply attaches to."""
+    return FakeLLM([decision("new_issue", "pests", summary="Pests")])
+
+
+async def _ticket(db, conversation: Conversation) -> Ticket:
+    return (
+        await db.execute(select(Ticket).where(Ticket.conversation_id == conversation.id))
+    ).scalar_one()
+
+
 def _options(prefix: str) -> list[dict[str, str]]:
     return [{"text": f"{prefix} {i}", "chip": f"chip {i}", "reason": "because"} for i in range(3)]
 
@@ -60,20 +71,19 @@ async def test_takeover_is_exclusive_and_idempotent(db, playbook, now):
 async def test_only_owner_can_send_and_release(db, playbook, now):
     ana = await _staff(db, "Ana")
     ben = await _staff(db, "Ben")
-    conversation = await _conversation(
-        db, FakeLLM([decision("question", reply="Yes.")]), playbook, now
-    )
+    conversation = await _conversation(db, _pests_llm(), playbook, now)
+    ticket = await _ticket(db, conversation)
     body = HumanMessageBody(text="We will check.")
 
     with pytest.raises(ConsoleConflict, match="Take over"):
-        await ownership.send_human(db, conversation.id, ana, body, now, playbook)
+        await ownership.send_human(db, ticket, ana, body, now, playbook)
 
     await ownership.takeover(db, conversation.id, ana, now)
     await db.commit()
     with pytest.raises(ConsoleConflict):
-        await ownership.release(db, conversation.id, ben, now)
+        await ownership.release(db, conversation.id, ben, "", now)
 
-    message, channel = await ownership.send_human(db, conversation.id, ana, body, now, playbook)
+    message, channel = await ownership.send_human(db, ticket, ana, body, now, playbook)
     await db.commit()
     assert message.role == MessageRole.human
     assert channel == "chat"
@@ -81,12 +91,10 @@ async def test_only_owner_can_send_and_release(db, playbook, now):
 
 async def test_handback_note_is_consumed_once_by_the_agent(db, playbook, now):
     ana = await _staff(db, "Ana")
-    conversation = await _conversation(
-        db, FakeLLM([decision("question", reply="Yes.")]), playbook, now
-    )
+    conversation = await _conversation(db, _pests_llm(), playbook, now)
     await ownership.takeover(db, conversation.id, ana, now)
     await ownership.nudge(db, conversation.id, ana, "Offer a late checkout", now)
-    await ownership.release(db, conversation.id, ana, now)
+    await ownership.release(db, conversation.id, ana, "", now)
     await db.commit()
 
     first = await ownership.consume_agent_notes(db, conversation.id)
@@ -97,9 +105,8 @@ async def test_handback_note_is_consumed_once_by_the_agent(db, playbook, now):
 
 async def test_suggestion_outcome_accepted_then_edited(db, playbook, now):
     ana = await _staff(db, "Ana")
-    conversation = await _conversation(
-        db, FakeLLM([decision("question", reply="Yes.")]), playbook, now
-    )
+    conversation = await _conversation(db, _pests_llm(), playbook, now)
+    ticket = await _ticket(db, conversation)
     await ownership.takeover(db, conversation.id, ana, now)
     first = Suggestion(
         id=uuid.uuid4(), conversation_id=conversation.id, options=_options("A"), created_at=now
@@ -112,7 +119,7 @@ async def test_suggestion_outcome_accepted_then_edited(db, playbook, now):
 
     await ownership.send_human(
         db,
-        conversation.id,
+        ticket,
         ana,
         HumanMessageBody(text="A 1", suggestion_id=first.id, option_index=1),
         now,
@@ -120,7 +127,7 @@ async def test_suggestion_outcome_accepted_then_edited(db, playbook, now):
     )
     await ownership.send_human(
         db,
-        conversation.id,
+        ticket,
         ana,
         HumanMessageBody(text="my own words", suggestion_id=second.id, option_index=0),
         now,
@@ -138,9 +145,7 @@ async def test_precompute_stores_three_options_and_ignores_stale_ones(
     db, session_factory, playbook, now
 ):
     ana = await _staff(db, "Ana")
-    conversation = await _conversation(
-        db, FakeLLM([decision("question", reply="Yes.")]), playbook, now
-    )
+    conversation = await _conversation(db, _pests_llm(), playbook, now)
     await ownership.takeover(db, conversation.id, ana, now)
     await db.commit()
     stale = Suggestion(

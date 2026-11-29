@@ -18,7 +18,7 @@ async def directory(db):
 async def test_messages_with_the_same_timestamp_keep_the_order_they_were_written(db, directory):
     """A frozen (simulated) clock gives many messages the same `at`; order must follow writing."""
     at = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
-    conv = await chat_repo.ensure_conversation(db, RSV, "en", at)
+    conv = await chat_repo.create_conversation(db, RSV, "en", at)
     roles = [MessageRole.guest, MessageRole.agent, MessageRole.guest, MessageRole.agent]
     for i, role in enumerate(roles):
         await chat_repo.add_message(db, conversation_id=conv.id, role=role, text=str(i), at=at)

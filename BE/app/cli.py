@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.arbio_import import import_arbio, load_arbio
 from app.adapters.arbio_people import SeedUser, staff_from_people
 from app.adapters.clock import SimulatedClock
-from app.adapters.db.models import Guest, Reservation, Unit, User
+from app.adapters.db.models import Guest, Reservation, Ticket, Unit, User
 from app.adapters.gemini.decision import GeminiDecisionClassifier
 from app.adapters.gemini.flash_classifier import FallbackClassifier, FlashClassifier
 from app.adapters.gemini.llm import GeminiLLM
@@ -27,8 +27,10 @@ from app.auth.passwords import hash_password
 from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.domain.auth import Role
+from app.domain.enums import CLOSED_STATUSES
 from app.realtime.hub import Hub
 from app.use_cases.guest_links import ReservationCancelled, issue_guest_link
+from app.use_cases.guest_owner import assign_guest_owners
 from app.use_cases.replay import (
     BERLIN,
     Replayer,
@@ -98,6 +100,25 @@ async def seed_staff() -> int:
         print(f"removed {email}: sessions revoked, login disabled")
     for u in users:
         print(f"{u.role.value:10} {u.team or '-':20} {u.email}  {u.name}")
+    return 0
+
+
+async def assign_guest_owners_cmd() -> int:
+    """Backfill: gives every open ticket without a guest contact to the least-loaded specialist."""
+    async with SessionLocal() as db:
+        ids = list(
+            (
+                await db.execute(
+                    select(Ticket.id).where(
+                        Ticket.guest_owner_user_id.is_(None),
+                        Ticket.status.not_in(CLOSED_STATUSES),
+                    )
+                )
+            ).scalars()
+        )
+        await assign_guest_owners(db, ids, now=datetime.now(BERLIN))
+        await db.commit()
+    print(f"checked {len(ids)} open tickets without a guest contact")
     return 0
 
 
@@ -270,6 +291,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("seed-staff")
+    sub.add_parser("assign-guest-owners", help="give open tickets a guest-comms specialist")
     sub.add_parser("import-arbio")
     phone_cmd = sub.add_parser("set-phone", help="set a staff member's phone for 2FA (E.164)")
     phone_cmd.add_argument("email")
@@ -294,6 +316,8 @@ def main() -> int:
         try:
             if args.cmd == "seed-staff":
                 return await seed_staff()
+            if args.cmd == "assign-guest-owners":
+                return await assign_guest_owners_cmd()
             if args.cmd == "smoke":
                 from app.smoke import run_smoke
 

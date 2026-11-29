@@ -6,13 +6,25 @@ import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from app.adapters.db.models import User
+from app.adapters.db.models import Ticket, UnitHold, User
+from app.adapters.db.ticket_store import PostgresTicketStore
 from app.adapters.db.unit_availability import PostgresUnitAvailability
-from app.auth.deps import DbDep, StaffRead
+from app.auth.deps import DbDep, StaffRead, _ticket_for_staff
 from app.domain.auth import Role, StaffMe
-from app.domain.enums import HoldKind, HoldPlacer, HoldStatus
+from app.domain.enums import CreatedBy, EventActor, HoldKind, HoldPlacer, HoldStatus
+from app.domain.tasks import Case
 from app.ports.availability import HoldExists, HoldNotFound, HoldView, ReleaseBlocked
 from app.ports.notifier import NotificationIn
+from app.use_cases.unit_fix import (
+    DEFAULT_FIX_HOURS,
+    FIX_CASE_TYPE,
+    FixAlreadyConfirmed,
+    UnitFixOutcome,
+    block_unit,
+    confirm_unit_fix,
+    open_unit_fix,
+    property_manager_for_unit,
+)
 
 router = APIRouter(prefix="/api", tags=["unit-holds"])
 
@@ -83,24 +95,101 @@ async def list_unit_holds(
     return [_out(h) for h in holds]
 
 
+async def _block_apartment_ticket(
+    db: DbDep, source: Case, body: PlaceHoldIn, me: StaffMe, now: datetime, request: Request
+) -> UnitFixOutcome:
+    already = await db.scalar(
+        sa.select(UnitHold.id).where(
+            UnitHold.ticket_id == source.id, UnitHold.status != HoldStatus.released
+        )
+    )
+    if already is not None:
+        return UnitFixOutcome(fix_ticket_id=source.id, hold_id=already, created=False)
+    fix_row = await db.get(Ticket, source.id)
+    parent = (
+        await db.get(Ticket, fix_row.parent_id)
+        if fix_row is not None and fix_row.parent_id
+        else None
+    )
+    parent_type = (
+        request.app.state.playbook.get().case(parent.case_type)
+        if parent is not None and parent.case_type
+        else None
+    )
+    hours = (parent_type.hold.max_age_hours if parent_type else None) or DEFAULT_FIX_HOURS
+    return await block_unit(
+        db,
+        fix_id=source.id,
+        source_number=parent.number if parent is not None else None,
+        problem=source.problem or source.title,
+        reason=body.reason or source.title,
+        unit_id=body.unit_id,
+        kind=body.kind,
+        placed_by=HoldPlacer.human,
+        now=now,
+        pm=await property_manager_for_unit(db, body.unit_id),
+        hours=hours,
+        placed_by_user_id=me.id,
+    )
+
+
 @router.post(
     "/unit-holds", operation_id="placeUnitHold", response_model=UnitHoldOut, status_code=201
 )
-async def place_unit_hold(body: PlaceHoldIn, db: DbDep, me: StaffRead) -> UnitHoldOut:
-    try:
-        view = await PostgresUnitAvailability(db).place_hold(
+async def place_unit_hold(
+    body: PlaceHoldIn, request: Request, db: DbDep, me: StaffRead
+) -> UnitHoldOut:
+    await _ticket_for_staff(body.ticket_id, me, db)
+    now = datetime.now(UTC)
+    if body.kind == HoldKind.closure:
+        try:
+            view = await PostgresUnitAvailability(db).place_hold(
+                unit_id=body.unit_id,
+                ticket_id=body.ticket_id,
+                kind=body.kind,
+                reason=body.reason,
+                placed_by=HoldPlacer.human,
+                now=now,
+            )
+        except HoldExists as exc:
+            raise HTTPException(
+                status_code=409, detail="The unit is already held for this case"
+            ) from exc
+        await db.commit()
+        return _out(view)
+    source = await PostgresTicketStore(db).get_case(body.ticket_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if source.case_type == FIX_CASE_TYPE:
+        # The apartment ticket itself: block its unit and ask the property manager.
+        fix = await _block_apartment_ticket(db, source, body, me, now, request)
+    else:
+        fix = await open_unit_fix(
+            db,
+            source=source,
             unit_id=body.unit_id,
-            ticket_id=body.ticket_id,
             kind=body.kind,
-            reason=body.reason,
             placed_by=HoldPlacer.human,
-            now=datetime.now(UTC),
+            placed_by_user_id=me.id,
+            playbook=request.app.state.playbook.get(),
+            now=now,
         )
-    except HoldExists as exc:
-        raise HTTPException(
-            status_code=409, detail="The unit is already held for this case"
-        ) from exc
+    if not fix.created:
+        raise HTTPException(status_code=409, detail="The unit is already held for this case")
+    if fix.flags:
+        await PostgresTicketStore(db).apply(
+            list(fix.flags), now, actor=EventActor.human, created_by=CreatedBy.human
+        )
+    deliveries = (
+        await request.app.state.notifier.record(db, fix.notifications, now=now)
+        if fix.notifications
+        else []
+    )
     await db.commit()
+    if deliveries:
+        await request.app.state.notifier.deliver(deliveries)
+    request.app.state.hub.publish("board", {"type": "ticket", "ticket_id": str(fix.fix_ticket_id)})
+    view = next(h for h in await PostgresUnitAvailability(db).list_holds() if h.id == fix.hold_id)
     return _out(view)
 
 
@@ -140,7 +229,7 @@ async def propose_hold_release(
                 kind="hold_release_proposed",
                 title="Unit release proposed",
                 body=f"{me.name} proposes releasing unit {view.unit_id}",
-                link=f"/board?ticket={view.ticket_id}",
+                link=f"/tickets/{view.ticket_id}",
                 ticket_id=view.ticket_id,
             )
             for u in recipients
@@ -163,11 +252,32 @@ async def propose_hold_release(
 async def release_unit_hold(
     hold_id: uuid.UUID, body: ReleaseIn, request: Request, db: DbDep, me: StaffRead
 ) -> UnitHoldOut:
-    if not _may_release(me):
+    row = await db.get(UnitHold, hold_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Hold not found")
+    holder = await db.get(Ticket, row.ticket_id)
+    is_fix = holder is not None and holder.case_type == FIX_CASE_TYPE
+    # The property manager or a manager confirms a fix; so may the guest's own support contact.
+    own_fix = is_fix and holder is not None and holder.guest_owner_user_id == me.id
+    if not (_may_release(me) or own_fix):
         raise HTTPException(status_code=403, detail="Forbidden")
     note = body.note.strip()
     if not note:
         raise HTTPException(status_code=422, detail="A release note is required")
+    if is_fix:
+        now = request.app.state.clock.now()
+        try:
+            items = await confirm_unit_fix(db, hold_id=hold_id, user_id=me.id, note=note, now=now)
+        except FixAlreadyConfirmed as exc:
+            raise HTTPException(status_code=409, detail="This fix was already confirmed") from exc
+        notifier = request.app.state.notifier
+        deliveries = await notifier.record(db, items, now=now) if items else []
+        await db.commit()
+        if deliveries:
+            await notifier.deliver(deliveries)
+        request.app.state.hub.publish("board", {"type": "ticket", "ticket_id": str(row.ticket_id)})
+        view = next(h for h in await PostgresUnitAvailability(db).list_holds() if h.id == hold_id)
+        return _out(view)
     try:
         view = await PostgresUnitAvailability(db).release(
             hold_id, user_id=me.id, note=note, now=datetime.now(UTC)

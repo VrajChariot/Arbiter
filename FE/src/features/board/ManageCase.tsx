@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { Building2, Clock, Hourglass, UserRound } from 'lucide-react'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Popover } from '@/components/ui/popover'
 import type { Priority, TicketDetail } from '@/client/types.gen'
@@ -294,6 +295,30 @@ export function ManageCase({ ticket, lang, actions }: { ticket: TicketDetail; la
               <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-foreground/70" />
               <span className="sr-only">{label}: </span>
               {text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(ticket.parent_id || (ticket.children ?? []).length > 0) && (
+        <ul className="t-sans-14 flex flex-col gap-2 border-t border-border pt-5">
+          {ticket.parent_id && ticket.parent_number != null && (
+            <li>
+              <Link
+                to={`/tickets/${ticket.parent_id}`}
+                className="text-foreground underline underline-offset-4 hover:text-foreground/70"
+              >
+                {t(lang, 'fix.forGuest', { id: `ARB-${ticket.parent_number}` })}
+              </Link>
+            </li>
+          )}
+          {(ticket.children ?? []).map((child) => (
+            <li key={child.id}>
+              <Link
+                to={`/tickets/${child.id}`}
+                className="text-foreground underline underline-offset-4 hover:text-foreground/70"
+              >
+                {t(lang, 'fix.waiting', { id: `ARB-${child.number}`, name: 'Property Management' })}
+              </Link>
             </li>
           ))}
         </ul>

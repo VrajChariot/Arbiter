@@ -15,17 +15,21 @@ from app.adapters.playbook.yaml_provider import YamlPlaybookProvider
 from app.adapters.tavily.lookup import TavilyWebLookup
 from app.adapters.vonage.verify import VonageVerify
 from app.api import (
+    agent_context,
     auth,
-    console,
     demo,
     field,
+    fix,
     guest,
     guest_auth,
+    guest_booking,
+    knowledge,
     metrics,
     notifications,
     outbound,
     playbook,
     staff,
+    ticket_conversation,
     tickets,
     unit_holds,
     units,
@@ -105,6 +109,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(auth.router)
 app.include_router(guest_auth.router)
 app.include_router(playbook.router)
+app.include_router(guest_booking.router)
 app.include_router(guest.router)
 app.include_router(tickets.router)
 app.include_router(field.router)
@@ -117,7 +122,10 @@ app.include_router(metrics.router)
 app.include_router(ws.router)
 app.include_router(demo.router)
 app.include_router(voice.router)
-app.include_router(console.router)
+app.include_router(ticket_conversation.router)
+app.include_router(agent_context.router)
+app.include_router(knowledge.router)
+app.include_router(fix.router)
 
 
 class Health(BaseModel):

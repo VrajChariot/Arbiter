@@ -8,13 +8,15 @@ type Props = {
   /** Texts with a send still in flight; the same text is not sent twice at once. */
   pendingTexts: string[]
   onSend: (text: string) => void
+  /** Overrides the default chat placeholder, e.g. on a new request. */
+  placeholder?: string
 }
 
 const MAX_LENGTH = 2000
 /** The counter appears from this length so the limit is visible before it is reached. */
 const COUNTER_AT = 1800
 
-export function Composer({ lang, pendingTexts, onSend }: Props) {
+export function Composer({ lang, pendingTexts, onSend, placeholder }: Props) {
   const [text, setText] = useState('')
   const ref = useRef<HTMLTextAreaElement>(null)
   const trimmed = text.trim()
@@ -62,7 +64,7 @@ export function Composer({ lang, pendingTexts, onSend }: Props) {
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={t(lang, 'chat.placeholder')}
+          placeholder={placeholder ?? t(lang, 'chat.placeholder')}
           className="t-sans-14 max-h-36 min-h-11 flex-1 resize-none rounded-md border border-foreground/30 bg-card px-3 py-2.5 text-foreground outline-none placeholder:text-foreground/70 focus-visible:ring-2 focus-visible:ring-ring [field-sizing:content]"
           maxLength={MAX_LENGTH}
         />

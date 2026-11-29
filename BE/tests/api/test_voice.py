@@ -154,7 +154,7 @@ async def test_voice_channel_is_stored_on_guest_message(client, db, guest_sessio
         }
     ]
     r = await client.post(
-        "/api/guest/messages", json={"text": "The tap is dripping", "channel": "voice"}
+        "/api/guest/requests", json={"text": "The tap is dripping", "channel": "voice"}
     )
     assert r.status_code == 200
     stored = (
@@ -164,5 +164,5 @@ async def test_voice_channel_is_stored_on_guest_message(client, db, guest_sessio
 
 
 async def test_unknown_channel_is_rejected(client, guest_session):
-    r = await client.post("/api/guest/messages", json={"text": "hi", "channel": "fax"})
+    r = await client.post("/api/guest/requests", json={"text": "hi", "channel": "fax"})
     assert r.status_code == 422

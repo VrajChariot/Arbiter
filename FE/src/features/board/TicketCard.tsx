@@ -12,12 +12,10 @@ import { ownerText, priorityDot, priorityKey, splitOwnerLine } from './labels'
 export function TicketCard({
   ticket,
   lang,
-  active,
   draggable,
 }: {
   ticket: TicketSummary
   lang: Lang
-  active: boolean
   draggable: boolean
 }) {
   const drag = useDraggable({ id: ticket.id, disabled: !draggable })
@@ -28,32 +26,54 @@ export function TicketCard({
   const guest = ticket.guest_names[0]?.split(' ')[0]
   const place = [ticket.unit_names.join(', '), guest].filter(Boolean).join(' · ')
   const alerts = issues.map((issue) => issue.message).join('\n')
+  const guestTitle = ticket.guest_title && ticket.guest_title !== ticket.title ? ticket.guest_title : null
+  const initials = ticket.chat_owner_name
+    ?.split(' ')
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join('')
 
   return (
     <Link
       ref={drag.setNodeRef}
       {...drag.attributes}
       {...drag.listeners}
-      to={`?ticket=${encodeURIComponent(ticket.id)}`}
+      to={`/tickets/${ticket.id}`}
       data-ticket-card={ticket.id}
-      preventScrollReset
-      aria-current={active ? 'true' : undefined}
       style={drag.transform ? { transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)` } : undefined}
       className={cn(
         'flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4 transition-colors',
         'hover:shadow-[inset_0_0_0_9999px_var(--background-hover-on-light)]',
         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-        active && 'border-foreground',
         drag.isDragging && 'opacity-70 shadow-lg',
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="t-mono-12uc text-foreground/70">ARB-{ticket.number}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="t-mono-12uc text-foreground/70">ARB-{ticket.number}</span>
+          {ticket.chat_owner === 'agent' && (
+            <span
+              aria-label={t(lang, 'ticket.owner.agent')}
+              title={t(lang, 'ticket.owner.agent')}
+              className="size-2 shrink-0 rounded-full bg-accent"
+            />
+          )}
+          {ticket.chat_owner === 'human' && initials && (
+            <span
+              aria-label={t(lang, 'ticket.owner.person', { name: ticket.chat_owner_name ?? '' })}
+              title={t(lang, 'ticket.owner.person', { name: ticket.chat_owner_name ?? '' })}
+              className="t-mono-12uc flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-foreground"
+            >
+              {initials}
+            </span>
+          )}
+        </span>
         <span className="t-sans-12 text-foreground/70" title={exactTime(ticket.updated_at, lang)}>
           {relativeTime(ticket.updated_at, lang)}
         </span>
       </div>
       <p className="t-display-16 line-clamp-2 text-foreground">{ticket.title}</p>
+      {guestTitle && <p className="t-sans-12 truncate text-foreground/70">{guestTitle}</p>}
       {place && <p className="t-sans-12 truncate text-foreground/70">{place}</p>}
       <p className="t-sans-12 truncate text-foreground">{t(lang, 'board.owner', { who: ownerText(fix, lang) })}</p>
       <div className="flex items-center gap-3">
@@ -69,6 +89,9 @@ export function TicketCard({
             <span className="block h-full bg-foreground" style={{ width: `${progress}%` }} />
           </span>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+        {ticket.attention && <Chip tone="warn">{t(lang, 'tickets.chip.needsYou')}</Chip>}
         {ticket.overdue ? (
           <Chip tone="warn">{t(lang, 'board.overdue')}</Chip>
         ) : (

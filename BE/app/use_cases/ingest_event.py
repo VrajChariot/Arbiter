@@ -6,9 +6,8 @@ import sqlalchemy as sa
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.db.models import Person, TicketEventRow, User
+from app.adapters.db.models import Person, TicketEventRow
 from app.adapters.db.ticket_store import PostgresTicketStore
-from app.domain.auth import Role
 from app.domain.enums import EventActor, TaskStatus, TicketEventKind
 from app.domain.events import PARTNER_KINDS, Analysis, EventKind, NormalizedEvent
 from app.domain.playbook import Playbook
@@ -22,6 +21,7 @@ from app.ports.tickets import ApplyResult
 from app.realtime.hub import Hub
 from app.use_cases.assign import assign_tasks
 from app.use_cases.field import assignment_items
+from app.use_cases.guest_owner import assign_guest_owners, staff_recipients_for_ticket
 from app.use_cases.handle_guest_message import _lock_turn, handle_guest_message
 from app.use_cases.holds import place_holds_for_case
 
@@ -235,19 +235,16 @@ async def _notify_staff(
     flags: list[Flag],
     now: datetime,
 ) -> list[PendingDelivery]:
-    """Specialist users hear about new cases and flags. Owners never receive staff mail here."""
+    """The guest owner of each ticket hears about its new cases and flags."""
     if not created and not flags:
         return []
-    users = list(
-        (await db.execute(sa.select(User).where(User.role == Role.specialist))).scalars().all()
-    )
     store = PostgresTicketStore(db)
     items: list[NotificationIn] = []
     for ticket_id in created:
         case = await store.get_case(ticket_id)
         if case is None:
             continue
-        for user in users:
+        for user in await staff_recipients_for_ticket(db, ticket_id, include_managers=False):
             items.append(
                 NotificationIn(
                     user_id=user.id,
@@ -258,7 +255,7 @@ async def _notify_staff(
                 )
             )
     for flag in flags:
-        for user in users:
+        for user in await staff_recipients_for_ticket(db, flag.ticket_id, include_managers=False):
             items.append(
                 NotificationIn(
                     user_id=user.id,
@@ -318,6 +315,7 @@ async def ingest_event(
         await _lock_turn(db, event.reservation_id, event.unit_id)
 
     store = PostgresTicketStore(db)
+    # Includes the unit fix ticket: a technician's note or the owner's email belongs on it.
     candidates = await store.open_cases(reservation_id=event.reservation_id, unit_id=event.unit_id)
     commands: list = []
     calls: list[_Call] = []
@@ -373,17 +371,23 @@ async def ingest_event(
         applied = await store.apply(commands, now, actor=_actor(event))
 
     created = list(applied.created)
+    owner_items = await assign_guest_owners(db, created, now=now)
     hold_flags: list[Flag] = []
+    fix_items: list[NotificationIn] = []
+    fix_ticket_ids: list[uuid.UUID] = []
     for ticket_id in created:
         case = await store.get_case(ticket_id)
         if case is not None:
-            hold_flags.extend(await place_holds_for_case(db, case, playbook, now))
+            hold_outcome = await place_holds_for_case(db, case, playbook, now)
+            hold_flags.extend(hold_outcome.flags)
+            fix_items.extend(hold_outcome.notifications)
+            fix_ticket_ids.extend(hold_outcome.fix_ticket_ids)
     if hold_flags:
         await store.apply(list(hold_flags), now)
     flags = [*applied.flags, *hold_flags]
 
     ticket_ids = sorted(set(applied.touched) | set(created), key=str)
-    assigned = await assign_tasks(db, ticket_ids, now=now)
+    assigned = await assign_tasks(db, [*ticket_ids, *fix_ticket_ids], now=now)
 
     if calls:
         # One triage row per touched ticket per ingest: the classifier and the note call together.
@@ -402,9 +406,13 @@ async def ingest_event(
             )
 
     deliveries = await _notify_staff(db, notifier=notifier, created=created, flags=flags, now=now)
-    deliveries += await notifier.record(db, await assignment_items(db, assigned), now=now)
+    deliveries += await notifier.record(
+        db, [*owner_items, *fix_items, *await assignment_items(db, assigned)], now=now
+    )
     await db.commit()
     if hub is not None:
         for ticket_id in ticket_ids:
+            hub.publish("board", {"type": "ticket", "ticket_id": str(ticket_id)})
+        for ticket_id in fix_ticket_ids:
             hub.publish("board", {"type": "ticket", "ticket_id": str(ticket_id)})
     return IngestResult(ticket_ids=ticket_ids, flags=flags, deliveries=deliveries)

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { Link } from 'react-router'
 import { Chip, type ChipTone } from '@/components/ui/chip'
 import type { GuestCaseSummary } from '@/client/types.gen'
 import { t, type Lang, type StringKey } from '@/lib/i18n'
@@ -20,6 +21,7 @@ type Props = {
   typing: boolean
   slow: boolean
   onRetry: (item: ChatItem) => void
+  ticketId?: string
 }
 
 const guestStatusTone: Record<GuestCaseStatus, ChipTone> = {
@@ -83,7 +85,7 @@ function renderLinkedText(text: string): ReactNode {
   return parts
 }
 
-function CaseSummaryCard({ summary, lang }: { summary: GuestCaseSummary; lang: Lang }) {
+function CaseSummaryCard({ summary, lang, ticketId }: { summary: GuestCaseSummary; lang: Lang; ticketId?: string }) {
   const count = summary.update_count ?? 1
   const prevCount = useRef(count)
   const [justUpdated, setJustUpdated] = useState(false)
@@ -99,6 +101,18 @@ function CaseSummaryCard({ summary, lang }: { summary: GuestCaseSummary; lang: L
     }
     prevCount.current = count
   }, [count])
+
+  if (ticketId !== undefined && summary.ticket_id !== ticketId) {
+    return (
+      <div className="mt-2 flex max-w-[75%] flex-col gap-1.5 rounded-xl border border-border bg-card px-3.5 py-3 text-card-foreground">
+        <span className="t-mono-12uc text-foreground/70">ARB-{summary.number}</span>
+        <p className="t-sans-14">{t(lang, 'guestportal.thread.split', { title: summary.what })}</p>
+        <Link to={`/guest/support/${summary.ticket_id}`} className="btn btn-secondary mt-1 self-start">
+          {t(lang, 'guestportal.thread.open')}
+        </Link>
+      </div>
+    )
+  }
 
   return (
     <div
@@ -129,6 +143,7 @@ function Bubble({
   showSender,
   showTime,
   onRetry,
+  ticketId,
 }: {
   item: ChatItem
   attachedCases: GuestCaseSummary[]
@@ -136,6 +151,7 @@ function Bubble({
   showSender: boolean
   showTime: boolean
   onRetry: () => void
+  ticketId?: string
 }) {
   const isGuest = item.role === 'guest'
   const sender = item.role === 'agent' ? t(lang, 'guest.sender.agent') : t(lang, 'guest.sender.human')
@@ -166,7 +182,7 @@ function Bubble({
         )}
       </div>
       {attachedCases.map((c) => (
-        <CaseSummaryCard key={c.id} summary={c} lang={lang} />
+        <CaseSummaryCard key={c.id} summary={c} lang={lang} ticketId={ticketId} />
       ))}
       {item.local === 'sending' && (
         <span className="t-sans-12 mt-1 px-1 text-muted-foreground">{t(lang, 'chat.sending')}</span>
@@ -206,7 +222,7 @@ function TypingIndicator({ lang, slow }: { lang: Lang; slow: boolean }) {
   )
 }
 
-export function MessageList({ items, cases, lang, typing, slow, onRetry }: Props) {
+export function MessageList({ items, cases, lang, typing, slow, onRetry, ticketId }: Props) {
   const logRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const lastCount = useRef(items.length)
@@ -278,13 +294,14 @@ export function MessageList({ items, cases, lang, typing, slow, onRetry }: Props
                 lang={lang}
                 showSender={showSender}
                 showTime={showTime}
+                ticketId={ticketId}
                 onRetry={() => onRetry(item)}
               />
             </div>
           )
         })}
         {unanchored.map((c) => (
-          <CaseSummaryCard key={c.id} summary={c} lang={lang} />
+          <CaseSummaryCard key={c.id} summary={c} lang={lang} ticketId={ticketId} />
         ))}
         {typing && <TypingIndicator lang={lang} slow={slow} />}
       </div>

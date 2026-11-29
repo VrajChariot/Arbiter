@@ -89,6 +89,12 @@ async def close_unit_route(
 
     parent = await db.get(Ticket, result.parent_ticket_id)
     assert parent is not None
+    deliveries = await app.state.notifier.record(
+        db, result.notifications, now=app.state.clock.now()
+    )
+    await db.commit()
+    if deliveries:
+        await app.state.notifier.deliver(deliveries)
     app.state.hub.publish("board", {"type": "ticket", "ticket_id": str(parent.id)})
     for child_id in result.child_ticket_ids:
         app.state.hub.publish("board", {"type": "ticket", "ticket_id": str(child_id)})

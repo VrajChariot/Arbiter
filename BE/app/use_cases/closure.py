@@ -4,7 +4,7 @@ approves the draft; approval marks the child's guest task done and settles the c
 every child is settled the parent is proposed for closure."""
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 
 import sqlalchemy as sa
@@ -52,6 +52,8 @@ from app.domain.reconcile import (
 from app.domain.tasks import TaskSpec
 from app.ports.availability import HoldExists
 from app.ports.llm import LLM, LLMError
+from app.ports.notifier import NotificationIn
+from app.use_cases.guest_owner import assign_guest_owners
 
 PARENT_TEAM = "property_management"
 CHILD_TEAM = "guest_comms"
@@ -93,6 +95,7 @@ class ClosureResult:
     hold_id: uuid.UUID
     child_ticket_ids: list[uuid.UUID]
     outbound_ids: list[uuid.UUID]
+    notifications: list[NotificationIn] = field(default_factory=list)
 
 
 def _options(playbook: Playbook) -> str:
@@ -245,6 +248,7 @@ async def close_unit(
     ]
     children = await store.apply(child_specs, now, EventActor.human, manager_id)
     child_ids = list(children.created)
+    owner_items = await assign_guest_owners(db, child_ids, now=now)
     await store.apply(
         [LinkCase(parent=parent_id, child_ticket_id=c) for c in child_ids],
         now,
@@ -276,7 +280,7 @@ async def close_unit(
         db.add(row)
         outbound_ids.append(row.id)
     await db.flush()
-    return ClosureResult(parent_id, hold.id, child_ids, outbound_ids)
+    return ClosureResult(parent_id, hold.id, child_ids, outbound_ids, owner_items)
 
 
 async def approve_outbound(
@@ -300,8 +304,11 @@ async def approve_outbound(
     if problem is not None:
         raise GuestTextRefused(problem)
 
-    ctx = await chat_repo.reservation_context(db, row.reservation_id)
-    conversation = await chat_repo.ensure_conversation(db, row.reservation_id, ctx.language, now)
+    conversation = await chat_repo.ticket_conversation(
+        db, row.ticket_id, now, create=True, reservation_id=row.reservation_id
+    )
+    if conversation is None:
+        raise ValueError(f"Ticket {row.ticket_id} has no reservation to send the notice to")
     message = await chat_repo.add_message(
         db,
         conversation_id=conversation.id,

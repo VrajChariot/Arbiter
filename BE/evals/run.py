@@ -182,7 +182,7 @@ async def run_agent_case(
     clone_id = f"rsv-eval-{case['id']}"
     async with sf() as db:
         await clone_reservation(db, reservation_id, clone_id)
-        conv = await chat_repo.ensure_conversation(db, clone_id, case["lang"], now)
+        conv = await chat_repo.create_conversation(db, clone_id, case["lang"], now)
         history = case["history"]
         for i, item in enumerate(history):
             await chat_repo.add_message(

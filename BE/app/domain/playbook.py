@@ -38,6 +38,7 @@ class CaseType(_Strict):
     closes_when: str  # a case is done only when this holds and the guest has been told
     guest_message: str  # what the guest is told (content guidance, said in the guest's language)
     allow_web_search: bool = False
+    internal: bool = False  # never offered to the guest or the agent's menu (e.g. unit_fix)
     unsettled: list[str] = []  # points Arbio's own pages disagree on: never invent an answer
     hold: HoldRule = HoldRule()
     relocation_autonomy: Literal["auto", "require_person"] = "auto"
@@ -134,3 +135,9 @@ class Playbook(_Strict):
 
     def case(self, case_id: str) -> CaseType | None:
         return next((c for c in self.case_types if c.id == case_id), None)
+
+
+def is_internal(playbook: Playbook, case_type_id: str | None) -> bool:
+    """True for a case type the agent must not offer to a guest (playbook `internal: true`)."""
+    case_type = playbook.case(case_type_id) if case_type_id else None
+    return case_type is not None and case_type.internal

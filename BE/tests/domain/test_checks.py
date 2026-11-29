@@ -9,7 +9,7 @@ from app.domain.checks import (
     find_issues,
     promises_wait_without_time,
 )
-from app.domain.enums import TaskKind, TaskStatus, TicketStatus
+from app.domain.enums import Priority, TaskKind, TaskStatus, TicketStatus
 from tests.domain.conftest import NOW, make_case, set_status, task_of
 
 
@@ -68,7 +68,7 @@ def test_task_without_owner_only_after_fifteen_minutes(playbook):
 
 
 def test_overdue_task(playbook):
-    case = make_case(playbook)  # high priority: due two hours after NOW
+    case = make_case(playbook, priority=Priority.high)  # due two hours after NOW
     assert IssueCode.task_overdue not in codes(case, playbook, now=NOW + timedelta(hours=1))
     issues = find_issues(case, playbook, CheckContext(), NOW + timedelta(hours=3))
     assert {i.task_id for i in issues if i.code is IssueCode.task_overdue} >= {

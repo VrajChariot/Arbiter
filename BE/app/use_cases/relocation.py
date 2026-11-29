@@ -14,19 +14,19 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db.booking import PostgresBooking
-from app.adapters.db.models import Ticket, TicketEventRow, User
+from app.adapters.db.models import Ticket, TicketEventRow, UnitHold
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.adapters.db.unit_availability import PostgresUnitAvailability
 from app.agent.decision import AgentDecision, HandoffCard
 from app.agent.guard import reply_problem
 from app.agent.unit_facts import compact_unit_facts
-from app.domain.auth import Role
 from app.domain.availability import unit_state
 from app.domain.enums import (
     CreatedBy,
     EventActor,
     HoldKind,
     HoldPlacer,
+    HoldStatus,
     Priority,
     TaskKind,
     TicketEventKind,
@@ -45,6 +45,7 @@ from app.ports.availability import HoldExists
 from app.ports.booking import BookingError
 from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
 from app.use_cases.assign import assign_tasks
+from app.use_cases.guest_owner import staff_recipients_for_ticket
 
 REASON_TEXT = {
     GUARD_NO_FIT: "no replacement fits the same guests and beds",
@@ -239,17 +240,24 @@ async def _offer(
         )
 
     availability = PostgresUnitAvailability(db)
-    try:
-        defect = await availability.place_hold(
-            unit_id=current.facts.id,
-            ticket_id=ticket.id,
-            kind=HoldKind.defect,
-            reason=f"Guest relocated out of {current.name}",
-            placed_by=HoldPlacer.agent,
-            now=now,
-        )
-    except HoldExists:
-        defect = None
+    already_blocked = await db.scalar(
+        sa.select(sa.func.count())
+        .select_from(UnitHold)
+        .where(UnitHold.unit_id == current.facts.id, UnitHold.status != HoldStatus.released)
+    )
+    defect = None
+    if not already_blocked:  # a unit fix ticket may already block the flat; one hold is enough
+        try:
+            defect = await availability.place_hold(
+                unit_id=current.facts.id,
+                ticket_id=ticket.id,
+                kind=HoldKind.defect,
+                reason=f"Guest relocated out of {current.name}",
+                placed_by=HoldPlacer.agent,
+                now=now,
+            )
+        except HoldExists:
+            defect = None
     replacement = await availability.place_hold(
         unit_id=choice.unit.id,
         ticket_id=ticket.id,
@@ -391,22 +399,14 @@ async def _execute(
 
     deliveries: list[PendingDelivery] = []
     if notifier is not None:
-        users = (
-            (
-                await db.execute(
-                    sa.select(User).where(User.role.in_((Role.specialist, Role.manager)))
-                )
-            )
-            .scalars()
-            .all()
-        )
+        users = await staff_recipients_for_ticket(db, ticket.id, include_managers=True)
         items = [
             NotificationIn(
                 user_id=u.id,
                 kind="relocation",
                 title=f"Guest moved · {old.name} → {new.name}",
                 body=f"{ticket.title}. Calendar and information tasks are open for Central Ops.",
-                link=f"/board?ticket={ticket.id}",
+                link=f"/tickets/{ticket.id}",
                 ticket_id=ticket.id,
                 conversation_id=None,
                 email=True,

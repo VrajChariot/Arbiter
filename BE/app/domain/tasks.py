@@ -98,6 +98,45 @@ class Case(BaseModel):
         return [t for t in self.tasks if t.blocks_closure and t.is_open]
 
 
+def is_unit_defect(case_type: CaseType | None) -> bool:
+    """A problem of the apartment (scope unit or multi_unit), not only of the guest's stay: its
+    on-site work lives on a separate apartment ticket, and the guest ticket only keeps the
+    guest's side (tell the guest, offer another unit)."""
+    return (
+        case_type is not None
+        and not case_type.internal
+        and case_type.scope in (Scope.unit, Scope.multi_unit)
+    )
+
+
+def fix_tasks(
+    case_type: CaseType,
+    priority: Priority,
+    now: datetime,
+    response_minutes: dict[Priority, int | None],
+) -> list[TaskSpec]:
+    """The on-site work of a unit defect, for the unit fix ticket: one task per notified team that
+    does the work. They do not block closing; the property manager's confirmation does."""
+    due = due_at(priority, now, response_minutes)
+    specs: list[TaskSpec] = []
+    for team in case_type.notify_teams:
+        kind = _EXECUTION_KIND.get(team)
+        if team == case_type.team or kind is None:
+            continue
+        verb = "Clean" if kind is TaskKind.cleaning else "Fix on site"
+        specs.append(
+            TaskSpec(
+                team=team,
+                kind=kind,
+                title=f"{verb}: {case_type.name}",
+                blocks_closure=False,
+                priority=priority,
+                due_at=due,
+            )
+        )
+    return specs
+
+
 def expand_case(
     case_type: CaseType,
     priority: Priority,
@@ -114,7 +153,8 @@ def expand_case(
     due = due_at(priority, now, response_minutes)
     name = case_type.name
     specs: list[TaskSpec] = []
-    if case_type.team != "guest_comms":
+    separate_fix = is_unit_defect(case_type)
+    if case_type.team != "guest_comms" and not separate_fix:
         kind = _OWNER_KIND.get(case_type.team, TaskKind.approval)
         title = f"Fix on site: {name}" if kind in _WORK_KINDS else f"Decide and coordinate: {name}"
         specs.append(
@@ -131,6 +171,8 @@ def expand_case(
         if team == case_type.team or team == "guest_comms":
             continue
         kind = _EXECUTION_KIND.get(team)
+        if kind is not None and separate_fix:
+            continue  # the unit fix ticket carries the on-site work
         if kind is not None:
             verb = "Clean" if kind is TaskKind.cleaning else "Fix on site"
             specs.append(

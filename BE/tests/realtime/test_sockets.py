@@ -1,5 +1,6 @@
 import asyncio
 import json
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -147,16 +148,31 @@ async def test_staff_receives_board_but_not_unwatched_conversation(live_server, 
 async def test_staff_watch_then_unwatch_controls_conversation_events(
     live_server, http, staff_users
 ):
+    conversation_id = str(uuid.uuid4())
+    topic = f"conversation:{conversation_id}"
+    raw = await login(http, staff_users["manager"].email)  # managers may watch any conversation
+    ws = await open_socket(live_server, "/api/ws/staff", STAFF_COOKIE, raw)
+    async with ws:
+        await ws.send(json.dumps({"type": "watch", "conversation_id": conversation_id}))
+        await asyncio.sleep(0.05)
+        app.state.hub.publish(topic, {"type": "message", "id": "m1"})
+        assert (await next_event(ws))["id"] == "m1"
+        await ws.send(json.dumps({"type": "unwatch", "conversation_id": conversation_id}))
+        await asyncio.sleep(0.05)
+        app.state.hub.publish(topic, {"type": "message", "id": "m2"})
+        await assert_quiet(ws)
+
+
+async def test_specialist_cannot_watch_a_conversation_of_another_contact(
+    live_server, http, staff_users
+):
+    conversation_id = str(uuid.uuid4())  # no ticket of theirs is bound to it
     raw = await login(http, staff_users["specialist"].email)
     ws = await open_socket(live_server, "/api/ws/staff", STAFF_COOKIE, raw)
     async with ws:
-        await ws.send(json.dumps({"type": "watch", "conversation_id": "c1"}))
+        await ws.send(json.dumps({"type": "watch", "conversation_id": conversation_id}))
         await asyncio.sleep(0.05)
-        app.state.hub.publish("conversation:c1", {"type": "message", "id": "m1"})
-        assert (await next_event(ws))["id"] == "m1"
-        await ws.send(json.dumps({"type": "unwatch", "conversation_id": "c1"}))
-        await asyncio.sleep(0.05)
-        app.state.hub.publish("conversation:c1", {"type": "message", "id": "m2"})
+        app.state.hub.publish(f"conversation:{conversation_id}", {"type": "message", "id": "leak"})
         await assert_quiet(ws)
 
 
@@ -166,18 +182,21 @@ async def test_guest_cannot_watch_another_conversation(live_server, http, db, ll
     ws_a = await open_socket(live_server, "/api/ws/guest", GUEST_COOKIE, guest_a)
     ws_b = await open_socket(live_server, "/api/ws/guest", GUEST_COOKIE, guest_b)
     async with ws_a, ws_b:
-        conv_a = (
-            await (await http()).get(
-                "/api/guest/conversation", headers=cookie_header(GUEST_COOKIE, guest_a)
-            )
-        ).json()["conversation_id"]
+        llm.outcomes = [decision(category="question", case_type_id="", answered=True)]
+        first = await (await http()).post(
+            "/api/guest/requests",
+            json={"text": "hello"},
+            headers=cookie_header(GUEST_COOKIE, guest_a),
+        )
+        assert first.status_code == 200
+        conv_a = first.json()["conversation_id"]
+        await ws_a.send(json.dumps({"type": "watch", "conversation_id": conv_a}))
         await ws_b.send(json.dumps({"type": "watch", "conversation_id": conv_a}))
         await asyncio.sleep(0.05)
 
-        llm.outcomes = [decision()]
         r = await (await http()).post(
-            "/api/guest/messages",
-            json={"text": "hello"},
+            "/api/guest/requests",
+            json={"text": "hello again", "draft_conversation_id": conv_a},
             headers=cookie_header(GUEST_COOKIE, guest_a),
         )
         assert r.status_code == 200

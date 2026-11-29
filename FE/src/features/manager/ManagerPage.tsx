@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Chip } from '@/components/ui/chip'
@@ -85,9 +86,9 @@ function UnitsTab() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="t-display-20">{unit.name}</span>
               {hold && (
-                <Chip tone="warn">
-                  {t(LANG, 'manager.held')} · {ageLabel(hold.placed_at)}
-                </Chip>
+                <Link to={`/tickets/${hold.ticket_id}`} className="rounded-lg">
+                  <Chip tone="warn">{t(LANG, 'fix.manager.offSale', { reason: hold.reason })}</Chip>
+                </Link>
               )}
               {needsRelease && <Chip tone="danger">{t(LANG, 'manager.needsRelease')}</Chip>}
               <Button className="ml-auto" variant="secondary" onClick={() => setClosing(unit.id)}>
@@ -101,11 +102,6 @@ function UnitsTab() {
       })}
     </div>
   )
-}
-
-function ageLabel(placedAt: string): string {
-  const hours = Math.max(0, Math.round((Date.now() - new Date(placedAt).getTime()) / 3_600_000))
-  return hours < 24 ? `${hours} h` : `${Math.round(hours / 24)} d`
 }
 
 function Reservations({ unitId }: { unitId: string }) {

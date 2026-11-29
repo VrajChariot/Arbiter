@@ -576,6 +576,23 @@ case_types:
     guest_message: "Be kind and brief. Share the pharmacy with its source, say to check opening hours, and say a colleague is available if it gets worse."
     allow_web_search: true
 
+  - id: unit_fix
+    name: "Unit fix"
+    description: "Internal: the fix a blocked unit waits for."
+    signals: []
+    scope: unit
+    team: property_management
+    default_priority: high
+    agent_may_resolve: false
+    internal: true
+    hold:
+      mode: none
+    steps:
+      - "Property Management gets the fix done and confirms it with the link in the email."
+    escalate_when: []
+    closes_when: "The property manager confirms the unit is fixed."
+    guest_message: "Not guest-facing."
+
 emergency:
   guest_message:
     en: "If this is an emergency, please call 112 now. I can't give medical advice. A colleague has been alerted and will write to you here right away."
