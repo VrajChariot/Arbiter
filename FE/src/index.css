@@ -231,3 +231,38 @@
   100% { box-shadow: 0 0 0 8px transparent; }
 }
 .badge-ping { animation: badge-ping 900ms var(--ease-out) 1; }
+
+/* Voice call: the glowing blob. --amp (0..1) is set from the mic level; phase classes change the idle motion. */
+@keyframes blob-morph {
+  0%, 100% { border-radius: 58% 42% 55% 45% / 48% 56% 44% 52%; }
+  33% { border-radius: 44% 56% 40% 60% / 58% 42% 58% 42%; }
+  66% { border-radius: 52% 48% 62% 38% / 40% 60% 40% 60%; }
+}
+@keyframes blob-drift {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  100% { transform: translate(0, 0) rotate(360deg); }
+}
+@keyframes blob-speak { 0%, 100% { scale: 1; } 25% { scale: 1.14; } 55% { scale: 1.04; } 80% { scale: 1.18; } }
+@keyframes blob-think { 0%, 100% { scale: 0.92; opacity: 0.8; } 50% { scale: 1.02; opacity: 1; } }
+.call-blob { --amp: 0; position: relative; isolation: isolate; }
+.call-blob-core {
+  position: absolute; inset: 8%;
+  transform: scale(calc(1 + var(--amp) * 0.4));
+  transition: transform 90ms linear;
+}
+.call-blob-part {
+  position: absolute; inset: 0; filter: blur(5px);
+  animation: blob-morph 9s ease-in-out infinite, blob-drift 14s linear infinite;
+}
+.call-blob-part:nth-child(2) { animation-duration: 11s, 19s; animation-direction: normal, reverse; }
+.call-blob-part:nth-child(3) { animation-duration: 13s, 23s; }
+.call-blob-halo {
+  position: absolute; inset: -22%; z-index: -1; border-radius: 50%; filter: blur(38px);
+  opacity: calc(0.35 + var(--amp) * 0.65);
+  transition: opacity 120ms linear;
+}
+.call-blob[data-phase='speaking'] .call-blob-core { animation: blob-speak 1.3s ease-in-out infinite; }
+.call-blob[data-phase='thinking'] .call-blob-core,
+.call-blob[data-phase='onHold'] .call-blob-core,
+.call-blob[data-phase='connecting'] .call-blob-core { animation: blob-think 1.8s ease-in-out infinite; }
+.call-blob[data-phase='idle'] { filter: saturate(0.5); opacity: 0.6; }
