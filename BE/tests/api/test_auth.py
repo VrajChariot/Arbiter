@@ -264,3 +264,77 @@ async def test_link_issued_before_cancellation_is_refused(client, staff, directo
     await db.commit()
     r = await client.post("/api/auth/guest/exchange", json={"token": url.rsplit("/g/", 1)[1]})
     assert r.status_code == 401
+
+
+async def test_tab_sessions_allow_multiple_accounts_in_same_browser(client, staff, directory, db):
+    priya = User(
+        email="priya@arbiter.test",
+        name="Priya",
+        role=Role.manager,
+        team="guest_experience",
+        password_hash=hash_password(PASSWORD),
+    )
+    db.add(priya)
+    link_a = await issue_guest_link(db, "rsv-3eeb36b503f1", None)
+    link_b = await issue_guest_link(db, "rsv-42e3c5922f83", None)
+    await db.commit()
+
+    # Seed a stale browser-level cookie first so we verify tab mode ignores and clears it.
+    await login(client, email="marco@arbiter.test")
+
+    tab1 = await client.post(
+        "/api/auth/login",
+        json={"email": "marco@arbiter.test", "password": PASSWORD},
+        headers={"X-Tab-Session": "1"},
+    )
+    tab2 = await client.post(
+        "/api/auth/login",
+        json={"email": "priya@arbiter.test", "password": PASSWORD},
+        headers={"X-Tab-Session": "1"},
+    )
+    assert tab1.status_code == 200 and tab2.status_code == 200
+    token1 = tab1.headers["x-staff-token"]
+    token2 = tab2.headers["x-staff-token"]
+    assert token1 and token2 and token1 != token2
+
+    # Fresh Tab 3 with no tab token sees 401 rather than inheriting another tab's login.
+    tab3 = await client.get("/api/auth/me", headers={"X-Tab-Session": "1"})
+    assert tab3.status_code == 401
+
+    me1 = await client.get("/api/auth/me", headers={"X-Tab-Session": "1", "X-Staff-Token": token1})
+    me2 = await client.get("/api/auth/me", headers={"X-Tab-Session": "1", "X-Staff-Token": token2})
+    assert me1.status_code == 200 and me1.json()["email"] == "marco@arbiter.test"
+    assert me2.status_code == 200 and me2.json()["email"] == "priya@arbiter.test"
+
+    # Logging out Tab 2 leaves Tab 1 signed in.
+    out2 = await client.post(
+        "/api/auth/logout", headers={"X-Tab-Session": "1", "X-Staff-Token": token2}
+    )
+    assert out2.status_code == 204
+    assert (
+        await client.get("/api/auth/me", headers={"X-Tab-Session": "1", "X-Staff-Token": token2})
+    ).status_code == 401
+    assert (
+        await client.get("/api/auth/me", headers={"X-Tab-Session": "1", "X-Staff-Token": token1})
+    ).status_code == 200
+
+    # Two guest stays in the same browser stay independent as well.
+    g1 = await client.post(
+        "/api/auth/guest/exchange",
+        json={"token": link_a.rsplit("/g/", 1)[1]},
+        headers={"X-Tab-Session": "1"},
+    )
+    g2 = await client.post(
+        "/api/auth/guest/exchange",
+        json={"token": link_b.rsplit("/g/", 1)[1]},
+        headers={"X-Tab-Session": "1"},
+    )
+    gt1 = g1.headers["x-guest-token"]
+    gt2 = g2.headers["x-guest-token"]
+    assert gt1 != gt2
+    assert (
+        await client.get("/api/auth/guest/me", headers={"X-Tab-Session": "1", "X-Guest-Token": gt1})
+    ).json()["reservation_id"] == "rsv-3eeb36b503f1"
+    assert (
+        await client.get("/api/auth/guest/me", headers={"X-Tab-Session": "1", "X-Guest-Token": gt2})
+    ).json()["reservation_id"] == "rsv-42e3c5922f83"

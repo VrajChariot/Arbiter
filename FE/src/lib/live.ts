@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { wsProtocols } from './api'
 
 /** Server pushes are `{type, ...payload}`: `ticket` carries `ticket_id`, guest `message` carries `message`. */
 export type LiveEvent = { type: string; data?: Record<string, unknown>; [key: string]: unknown }
@@ -40,7 +41,7 @@ export function useLiveEvents(
 
     const open = () => {
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-      socket = new WebSocket(`${scheme}://${location.host}/api/ws/${kind}`)
+      socket = new WebSocket(`${scheme}://${location.host}/api/ws/${kind}`, wsProtocols(kind))
       socketRef.current = socket
       socket.onopen = () => {
         attempt = 0

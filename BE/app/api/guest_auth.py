@@ -3,7 +3,13 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.auth import sessions
-from app.auth.cookies import GUEST_COOKIE, delete_session_cookie, set_session_cookie
+from app.auth.cookies import (
+    GUEST_COOKIE,
+    GUEST_TOKEN_HEADER,
+    clear_session,
+    issue_session,
+    read_guest_token,
+)
 from app.auth.deps import CurrentGuest, CurrentStaff, DbDep
 from app.config import get_settings
 from app.domain.auth import (
@@ -48,8 +54,15 @@ async def guest_demo_login(
         raise HTTPException(status_code=404, detail="Reservation not found") from None
     except guest_links.ReservationCancelled:
         raise HTTPException(status_code=409, detail="Reservation is cancelled") from None
-    await sessions.revoke(db, request.cookies.get(GUEST_COOKIE))
-    set_session_cookie(response, GUEST_COOKIE, raw, expires_at)
+    await sessions.revoke(db, read_guest_token(request))
+    issue_session(
+        request,
+        response,
+        cookie_name=GUEST_COOKIE,
+        header_name=GUEST_TOKEN_HEADER,
+        raw=raw,
+        expires_at=expires_at,
+    )
     return await guest_links.guest_me(db, body.reservation_id)
 
 
@@ -61,9 +74,16 @@ async def guest_exchange(
         raw, expires_at, reservation_id = await guest_links.exchange_guest_link(db, body.token)
     except guest_links.LinkInvalid:
         raise HTTPException(status_code=401, detail=LINK_INVALID) from None
-    # Opening a link on this browser replaces the session it held before.
-    await sessions.revoke(db, request.cookies.get(GUEST_COOKIE))
-    set_session_cookie(response, GUEST_COOKIE, raw, expires_at)
+    # Opening a link on this tab/browser replaces the session it held before.
+    await sessions.revoke(db, read_guest_token(request))
+    issue_session(
+        request,
+        response,
+        cookie_name=GUEST_COOKIE,
+        header_name=GUEST_TOKEN_HEADER,
+        raw=raw,
+        expires_at=expires_at,
+    )
     return await guest_links.guest_me(db, reservation_id)
 
 
@@ -74,8 +94,8 @@ async def guest_me(guest: CurrentGuest, db: DbDep) -> GuestMe:
 
 @router.post("/api/auth/guest/logout", operation_id="guestLogout", status_code=204)
 async def guest_logout(request: Request, response: Response, db: DbDep) -> None:
-    await sessions.revoke(db, request.cookies.get(GUEST_COOKIE))
-    delete_session_cookie(response, GUEST_COOKIE)
+    await sessions.revoke(db, read_guest_token(request))
+    clear_session(request, response, cookie_name=GUEST_COOKIE, header_name=GUEST_TOKEN_HEADER)
 
 
 @router.post("/api/reservations/{reservation_id}/guest-link", operation_id="issueGuestLink")

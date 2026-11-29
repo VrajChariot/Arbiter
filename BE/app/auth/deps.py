@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.db.models import SessionKind, Ticket, User
 from app.auth import sessions
-from app.auth.cookies import GUEST_COOKIE, STAFF_COOKIE
+from app.auth.cookies import read_guest_token, read_staff_token
 from app.db import SessionLocal, get_db
 from app.domain.auth import GuestPrincipal, Role, StaffMe
 from app.domain.enums import TicketStatus
@@ -28,7 +28,7 @@ async def _staff_from_cookie(db: AsyncSession, raw: str | None) -> StaffMe | Non
 
 
 async def current_staff(request: Request, db: DbDep) -> StaffMe:
-    me = await _staff_from_cookie(db, request.cookies.get(STAFF_COOKIE))
+    me = await _staff_from_cookie(db, read_staff_token(request))
     if me is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return me
@@ -67,7 +67,7 @@ TicketAccess = Annotated[Ticket, Depends(_ticket_for_staff)]
 
 
 async def current_guest(request: Request, db: DbDep) -> GuestPrincipal:
-    session = await sessions.resolve(db, request.cookies.get(GUEST_COOKIE), SessionKind.guest)
+    session = await sessions.resolve(db, read_guest_token(request), SessionKind.guest)
     if session is None or session.reservation_id is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return GuestPrincipal(reservation_id=session.reservation_id)

@@ -8,7 +8,13 @@ from app.adapters.db.models import User
 from app.adapters.vonage.verify import VerifyUnavailable
 from app.auth import sessions
 from app.auth.challenges import ChallengeStore
-from app.auth.cookies import STAFF_COOKIE, delete_session_cookie, set_session_cookie
+from app.auth.cookies import (
+    STAFF_COOKIE,
+    STAFF_TOKEN_HEADER,
+    clear_session,
+    issue_session,
+    read_staff_token,
+)
 from app.auth.deps import CurrentStaff, DbDep, to_staff_me
 from app.auth.passwords import DUMMY_HASH, verify_password
 from app.auth.ratelimit import RateLimited, RateLimiter
@@ -66,9 +72,16 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
             ) from None
         challenge = request.app.state.challenges.create(user.id, provider_id)
         return LoginResult(status="second_factor_required", challenge_id=challenge.id)
-    await sessions.revoke(db, request.cookies.get(STAFF_COOKIE))
+    await sessions.revoke(db, read_staff_token(request))
     raw, expires_at = await sessions.create_staff_session(db, user.id)
-    set_session_cookie(response, STAFF_COOKIE, raw, expires_at)
+    issue_session(
+        request,
+        response,
+        cookie_name=STAFF_COOKIE,
+        header_name=STAFF_TOKEN_HEADER,
+        raw=raw,
+        expires_at=expires_at,
+    )
     return LoginResult(status="ok", me=to_staff_me(user))
 
 
@@ -98,16 +111,23 @@ async def login_verify(
     user = await db.get(User, challenge.user_id)
     if user is None or not user.password_hash:
         raise HTTPException(status_code=401, detail=INVALID_CODE)
-    await sessions.revoke(db, request.cookies.get(STAFF_COOKIE))
+    await sessions.revoke(db, read_staff_token(request))
     raw, expires_at = await sessions.create_staff_session(db, user.id)
-    set_session_cookie(response, STAFF_COOKIE, raw, expires_at)
+    issue_session(
+        request,
+        response,
+        cookie_name=STAFF_COOKIE,
+        header_name=STAFF_TOKEN_HEADER,
+        raw=raw,
+        expires_at=expires_at,
+    )
     return LoginResult(status="ok", me=to_staff_me(user))
 
 
 @router.post("/logout", operation_id="logout", status_code=204)
 async def logout(request: Request, response: Response, db: DbDep) -> None:
-    await sessions.revoke(db, request.cookies.get(STAFF_COOKIE))
-    delete_session_cookie(response, STAFF_COOKIE)
+    await sessions.revoke(db, read_staff_token(request))
+    clear_session(request, response, cookie_name=STAFF_COOKIE, header_name=STAFF_TOKEN_HEADER)
 
 
 @router.get("/me", operation_id="me")

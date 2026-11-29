@@ -19,6 +19,8 @@ router = APIRouter()
 
 PING_S = 25
 STAFF_ROLES = (Role.specialist, Role.manager)
+WS_PROTOCOL = "arbiter.v1"
+WS_TOKEN_PREFIX = "arbiter.token."
 
 # Application close codes. Sockets are accepted before closing with these: uvicorn turns a
 # close *before* accept into HTTP 403, and browsers then see 1006 instead of the code.
@@ -37,8 +39,20 @@ def _origin_allowed(websocket: WebSocket) -> bool:
     return origin is None or origin == get_settings().app_base_url.rstrip("/")
 
 
-async def _reject(websocket: WebSocket, code: int) -> None:
-    await websocket.accept()
+def _ws_token(websocket: WebSocket, cookie_name: str) -> tuple[str | None, str | None]:
+    """Reads the per-tab subprotocol token when offered, falling back to cookies."""
+    protocols: list[str] = list(websocket.scope.get("subprotocols") or [])
+    if WS_PROTOCOL in protocols:
+        for proto in protocols:
+            if proto.startswith(WS_TOKEN_PREFIX):
+                token = proto[len(WS_TOKEN_PREFIX) :]
+                return (token or None), WS_PROTOCOL
+        return None, WS_PROTOCOL
+    return websocket.cookies.get(cookie_name), None
+
+
+async def _reject(websocket: WebSocket, code: int, subprotocol: str | None = None) -> None:
+    await websocket.accept(subprotocol=subprotocol)
     await websocket.close(code=code)
 
 
@@ -109,10 +123,11 @@ async def _serve(
     may_watch: Callable[[uuid.UUID], Awaitable[bool]] | None,
     still_valid: StillValid,
     staff: bool,
+    subprotocol: str | None = None,
 ) -> None:
     hub: Hub = websocket.app.state.hub
     sub = hub.subscribe(topics)
-    await websocket.accept()
+    await websocket.accept(subprotocol=subprotocol)
     tasks = [
         asyncio.create_task(_pump(websocket, sub, PING_S)),
         asyncio.create_task(_listen(websocket, hub, sub, may_watch, staff)),
@@ -175,13 +190,13 @@ async def staff_socket(websocket: WebSocket) -> None:
     if not _origin_allowed(websocket):
         await websocket.close(code=CLOSE_POLICY)
         return
-    raw = websocket.cookies.get(STAFF_COOKIE)
+    raw, subprotocol = _ws_token(websocket, STAFF_COOKIE)
     me = await staff_from_ws_cookie(raw)
     if me is None:
-        await _reject(websocket, CLOSE_UNAUTHORIZED)
+        await _reject(websocket, CLOSE_UNAUTHORIZED, subprotocol)
         return
     if me.role not in STAFF_ROLES:
-        await _reject(websocket, CLOSE_FORBIDDEN)
+        await _reject(websocket, CLOSE_FORBIDDEN, subprotocol)
         return
     await _serve(
         websocket,
@@ -189,6 +204,7 @@ async def staff_socket(websocket: WebSocket) -> None:
         may_watch=_staff_may_watch(me.id, me.role),
         still_valid=lambda: _staff_close_code(raw),
         staff=True,
+        subprotocol=subprotocol,
     )
 
 
@@ -197,10 +213,10 @@ async def guest_socket(websocket: WebSocket) -> None:
     if not _origin_allowed(websocket):
         await websocket.close(code=CLOSE_POLICY)
         return
-    raw = websocket.cookies.get(GUEST_COOKIE)
+    raw, subprotocol = _ws_token(websocket, GUEST_COOKIE)
     guest = await guest_from_ws_cookie(raw)
     if guest is None:
-        await _reject(websocket, CLOSE_UNAUTHORIZED)
+        await _reject(websocket, CLOSE_UNAUTHORIZED, subprotocol)
         return
     await _serve(
         websocket,
@@ -208,4 +224,5 @@ async def guest_socket(websocket: WebSocket) -> None:
         may_watch=_guest_may_watch(guest.reservation_id),
         still_valid=lambda: _guest_close_code(raw),
         staff=False,
+        subprotocol=subprotocol,
     )

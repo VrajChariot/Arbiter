@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router'
 import { guestLogoutMutation } from '@/client/@tanstack/react-query.gen'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
+import { isTabTokenOwner, setTabToken } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { t, type Lang } from '@/lib/i18n'
 
@@ -19,10 +20,21 @@ export function GuestHeader({ lang }: { lang: Lang }) {
     ...guestLogoutMutation(),
     // Success or failure, the guest leaves: drop every cached guest answer first.
     onSettled: () => {
+      setTabToken('guest', null)
       queryClient.clear()
       navigate('/guest/login', { replace: true })
     },
   })
+
+  const signOut = () => {
+    if (!isTabTokenOwner('guest')) {
+      setTabToken('guest', null)
+      queryClient.clear()
+      navigate('/guest/login', { replace: true })
+      return
+    }
+    logout.mutate({})
+  }
 
   return (
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
@@ -37,7 +49,7 @@ export function GuestHeader({ lang }: { lang: Lang }) {
           </NavLink>
         </nav>
       </div>
-      <Button variant="secondary" disabled={logout.isPending} onClick={() => logout.mutate({})}>
+      <Button variant="secondary" disabled={logout.isPending} onClick={signOut}>
         {t(lang, 'guestportal.nav.signOut')}
       </Button>
     </header>

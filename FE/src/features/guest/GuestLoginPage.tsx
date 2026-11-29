@@ -9,6 +9,7 @@ import type { GuestDemoAccount } from '@/client/types.gen'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { releaseSharedTabToken } from '@/lib/api'
 import { browserLang, formatDate, t, type Lang, type StringKey } from '@/lib/i18n'
 
 const GROUPS = ['in_house', 'upcoming', 'past'] as const
@@ -99,7 +100,10 @@ export function GuestLoginPage() {
                     <button
                       type="button"
                       disabled={login.isPending}
-                      onClick={() => login.mutate({ body: { reservation_id: account.reservation_id } })}
+                      onClick={() => {
+                        releaseSharedTabToken('guest')
+                        login.mutate({ body: { reservation_id: account.reservation_id } })
+                      }}
                       className="flex w-full min-w-0 flex-col gap-1 rounded-card border border-border bg-card p-4 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
                     >
                       <span className="t-display-16">{account.guest_name}</span>

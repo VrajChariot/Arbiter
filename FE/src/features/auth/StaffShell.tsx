@@ -13,6 +13,7 @@ import { ticketKeys } from '@/features/board/queries'
 import { RingCard } from '@/features/calls/RingCard'
 import { callKeys } from '@/features/calls/queries'
 import { applySummaryReady, invalidateTicketCalls } from '@/features/calls/staffCallQueries'
+import { isTabTokenOwner, setTabToken } from '@/lib/api'
 import { t, type Lang } from '@/lib/i18n'
 import { useLiveEvents, type LiveEvent } from '@/lib/live'
 import { publishRtc, type RtcEvent } from '@/lib/rtc'
@@ -247,8 +248,15 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
 
   const signOut = async () => {
     setLeaving(true)
+    if (!isTabTokenOwner('staff')) {
+      setTabToken('staff', null)
+      queryClient.clear()
+      navigate('/login', { replace: true })
+      return
+    }
     try {
       await logout({ throwOnError: true })
+      setTabToken('staff', null)
       queryClient.clear()
       navigate('/login', { replace: true })
     } catch {

@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import update
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.typing import Subprotocol
 
 from app.adapters.db.models import AuthSession, User
 from app.api import ws as ws_api
@@ -279,3 +280,38 @@ async def test_guest_socket_closes_when_guest_session_revoked(live_server, http,
         )
         assert r.status_code == 204
         assert await close_code(ws) == 4401
+
+
+async def test_subprotocol_tab_tokens_isolate_sockets_on_same_browser(live_server, staff_users, db):
+    spec_token, _ = await sessions.create_staff_session(db, staff_users["specialist"].id)
+    mgr_token, _ = await sessions.create_staff_session(db, staff_users["manager"].id)
+    await db.commit()
+
+    # Even when the browser sends specialist's cookie on every upgrade, each tab's subprotocol wins.
+    shared_cookie = cookie_header(STAFF_COOKIE, spec_token)
+    ws_spec = await connect(
+        f"{live_server}/api/ws/staff",
+        additional_headers=shared_cookie,
+        subprotocols=[Subprotocol("arbiter.v1"), Subprotocol(f"arbiter.token.{spec_token}")],
+    )
+    ws_mgr = await connect(
+        f"{live_server}/api/ws/staff",
+        additional_headers=shared_cookie,
+        subprotocols=[Subprotocol("arbiter.v1"), Subprotocol(f"arbiter.token.{mgr_token}")],
+    )
+    ws_anon = await connect(
+        f"{live_server}/api/ws/staff",
+        additional_headers=shared_cookie,
+        subprotocols=[Subprotocol("arbiter.v1")],
+    )
+    async with ws_spec, ws_mgr, ws_anon:
+        assert ws_spec.subprotocol == "arbiter.v1"
+        assert ws_mgr.subprotocol == "arbiter.v1"
+        assert await close_code(ws_anon) == 4401
+
+        app.state.hub.publish(
+            f"user:{staff_users['manager'].id}", {"type": "notification", "who": "manager"}
+        )
+        ev = await next_event(ws_mgr)
+        assert ev["who"] == "manager"
+        await assert_quiet(ws_spec)

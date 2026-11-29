@@ -5,6 +5,7 @@ import { guestExchangeMutation, guestMeQueryKey } from '@/client/@tanstack/react
 import { Logo } from '@/components/logo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InvalidLinkCard } from '@/features/guest/InvalidLinkCard'
+import { releaseSharedTabToken } from '@/lib/api'
 import { browserLang, t } from '@/lib/i18n'
 
 export function GuestLinkPage() {
@@ -25,6 +26,7 @@ export function GuestLinkPage() {
     // StrictMode runs effects twice in dev; the exchange must happen once.
     if (started.current || !token) return
     started.current = true
+    releaseSharedTabToken('guest')
     exchange.mutate({ body: { token } })
   }, [token, exchange])
 

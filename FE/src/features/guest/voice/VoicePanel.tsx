@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { requestGuestCallPerson, startGuestCall } from '@/client/sdk.gen'
 import type { GuestCallView } from '@/client/types.gen'
 import { t, type Lang, type StringKey } from '@/lib/i18n'
+import { tabAuthHeaders } from '@/lib/api'
 import type { LiveEvent } from '@/lib/live'
 import { cn } from '@/lib/utils'
 import type { ChatItem } from '../messages'
@@ -227,7 +228,12 @@ export function VoicePanel({ lang, items, liveItems, humanOwned, greeting, ticke
     if (!id) return
     liveCallRef.current = null
     setLiveCall(null)
-    void fetch(`/api/guest/calls/${id}/end`, { method: 'POST', keepalive: true, credentials: 'same-origin' })
+    void fetch(`/api/guest/calls/${id}/end`, {
+      method: 'POST',
+      keepalive: true,
+      credentials: 'same-origin',
+      headers: tabAuthHeaders(),
+    })
   }
 
   const endCall = () => {
