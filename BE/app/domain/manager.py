@@ -71,7 +71,6 @@ class MetricsSummary(BaseModel):
     tickets_total: int
     resolved_by_agent_pct: float
     handoffs: int
-    suggestion_acceptance_pct: float | None
     avg_tokens_per_ticket: float
     avg_cost_per_ticket_usd: float | None
     agent_turn_p50_latency_ms: float | None

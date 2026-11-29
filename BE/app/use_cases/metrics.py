@@ -1,5 +1,5 @@
-"""Manager performance summary (plan 6.7). Every value is an aggregate over `tickets`,
-`ticket_events` and `suggestions`; nothing is stored separately."""
+"""Manager performance summary (plan 6.7). Every value is an aggregate over `tickets`
+and `ticket_events`; nothing is stored separately."""
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,23 +58,10 @@ async def metrics_summary(db: AsyncSession) -> MetricsSummary:
         )
     ).all()
 
-    suggestion_pct = None
-    if (await db.execute(sa.text("select to_regclass('suggestions')"))).scalar() is not None:
-        accepted, decided = (
-            await db.execute(
-                sa.text(
-                    "select count(*) filter (where outcome = 'accepted'), "
-                    "count(*) filter (where outcome is not null) from suggestions"
-                )
-            )
-        ).one()
-        suggestion_pct = _pct(accepted, decided) if decided else None
-
     return MetricsSummary(
         tickets_total=total,
         resolved_by_agent_pct=_pct(resolved_by_agent, total),
         handoffs=handoffs,
-        suggestion_acceptance_pct=suggestion_pct,
         avg_tokens_per_ticket=round(float(tokens) / total, 1) if total else 0.0,
         avg_cost_per_ticket_usd=(
             round(float(str(cost)) / total, 6) if costed and total and cost is not None else None

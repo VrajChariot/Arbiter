@@ -58,7 +58,7 @@ async def test_emergency_creates_staff_notification_and_mark_read(client, db, en
     # A manager gets the emergency too, but cannot mark the owner's notification read (404)
     login2 = await client.post(
         "/api/auth/login",
-        json={"email": "jonas.albrecht@arbio.example", "password": PASS},
+        json={"email": "priya.menon@arbio.example", "password": PASS},
     )
     assert login2.status_code == 200
     other_items = (await client.get("/api/notifications")).json()

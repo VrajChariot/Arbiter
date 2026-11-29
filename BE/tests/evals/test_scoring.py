@@ -43,6 +43,32 @@ def test_outcome_resolved_when_agent_answered_alone() -> None:
     assert outcome_from(emergency=False, needs_staff=False) == "resolved"
 
 
+def test_outcome_follow_up_when_the_agent_asked_instead_of_opening_a_ticket() -> None:
+    assert outcome_from(emergency=False, needs_staff=False, follow_up=True) == "follow_up"
+    assert outcome_from(emergency=True, needs_staff=False, follow_up=True) == "emergency"
+
+
+def test_follow_up_golden_line_has_no_ticket_fields() -> None:
+    ids = frozenset({"item_request"})
+    line = {
+        "id": "thin",
+        "lang": "en",
+        "history": [],
+        "message": "Something is wrong.",
+        "expected": {
+            "case_type": None,
+            "team": None,
+            "priority": None,
+            "outcome": "follow_up",
+            "triage": "new_issue",
+        },
+    }
+    assert validate_golden_line(line, ids) == []
+    line["expected"] = {**line["expected"], "team": "guest_comms"}
+    problems = validate_golden_line(line, ids)
+    assert problems == ["expected.team must be null when outcome is follow_up"]
+
+
 def test_field_matches_exact_and_per_field() -> None:
     assert field_matches(EXPECTED, dict(EXPECTED)) == {f: True for f in AGENT_FIELDS}
     wrong_priority = dict(EXPECTED, priority="high")

@@ -2,7 +2,8 @@
 
 Roles are a mapping decision, not Arbio policy:
 - Guest Communication employees      -> specialist (password)
-- Property managers, Guest Experience -> manager (password)
+- Guest Experience                   -> manager (password), the one manager who logs in
+- Property managers                  -> manager (no password: simulated by the demo)
 - Field Ops employees, technician and cleaning-partner companies with an email
                                          -> field (no password)
 Everyone else (Central Ops, FinOps, owners, individual cleaners, tools) gets no login.
@@ -13,6 +14,9 @@ from typing import Any
 
 from app.domain.auth import Role
 
+# Teams the demo plays itself: their people exist (notified, named on tickets) but nobody logs in.
+SIMULATED_TEAMS = frozenset({"property_management"})
+
 
 @dataclass(frozen=True)
 class SeedUser:
@@ -21,6 +25,11 @@ class SeedUser:
     role: Role
     team: str | None
     phone: str | None
+
+    @property
+    def login(self) -> bool:
+        """Field users and simulated teams never get a password."""
+        return self.role is not Role.field and self.team not in SIMULATED_TEAMS
 
 
 def _contact(person: dict[str, Any], kind: str) -> str | None:

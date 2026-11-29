@@ -4,6 +4,7 @@ from datetime import datetime
 
 from app.adapters.db.chat_repo import KnowledgeEntry, ReservationContext
 from app.adapters.db.models import Message
+from app.agent.follow_up import MAX_FOLLOW_UPS
 from app.domain.playbook import CaseType, Playbook
 from app.domain.tasks import Case
 from app.ports.web_lookup import WebResult
@@ -48,8 +49,11 @@ CATEGORY_GUIDE = (
     'Set case_type_id to "" unless a menu type clearly fits, and set needs_human=true.\n'
     "- noise: small talk or thanks that needs no action and answers no open case. "
     'Set case_type_id to "".\n'
-    "- emergency: any danger to people or property "
-    "(fire, gas, flood with risk, injury, illness that may be serious).\n"
+    "- emergency: danger to people only (fire, smoke, gas, carbon monoxide, injury, illness that "
+    "may be serious). Water is NOT this category. Water coming from outside the flat or affecting "
+    "the building or neighbours (ceiling, burst main pipe, no water for the house) is the "
+    "building_emergency case type. A leak from a fitting inside the flat (shower, toilet, sink, "
+    "washing machine) is broken_in_flat with urgent priority. Both set needs_human=true.\n"
 )
 
 RULES = (
@@ -71,8 +75,9 @@ RULES = (
     "- When a case type has allow_web_search=true (for example nearest pharmacy or local tips) "
     "and the unit/knowledge data does not already answer with a source, set web_search to a "
     "concrete search query naming the street or neighbourhood and city.\n"
-    '- Never give medical advice. For any emergency use category "emergency" '
-    "and tell the guest to call the emergency number.\n"
+    '- Never give medical advice. For danger to people use category "emergency" '
+    "and tell the guest to call the emergency number. Floods and leaks are handled as case "
+    "types with needs_human=true, not as this category.\n"
     "- Never offer cancellation, refund or compensation terms. "
     "Never mention amounts or money.\n"
     '- Never use internal words: no case numbers, team ids, task names, status names or "ARB-". '
@@ -89,6 +94,10 @@ RULES = (
     "question, case_type_id house_info, answered true.\n"
     "- Set title to 3 to 6 words naming the guest's request, in the guest's language, with no ids "
     "or case numbers. Leave it empty for noise.\n"
+    "- Set asked_for_person=true when the guest asks to speak to, be called by or hear from a "
+    "person. Set escalation_applies=true only when one of the matched case type's escalate_when "
+    "rules applies to what the guest said; otherwise false.\n"
+    "- Set needs_more_info=false unless the prompt has a 'New request intake' section.\n"
 )
 
 
@@ -186,6 +195,37 @@ def _history_block(messages: list[Message]) -> str:
     return "\n".join(lines)
 
 
+def _intake_block(follow_ups_asked: int) -> str:
+    """Only a new request (no ticket yet) may be held back for a follow-up question."""
+    return (
+        "New request intake (this conversation has no ticket yet; you have asked "
+        f"{follow_ups_asked} follow-up question(s) so far, at most {MAX_FOLLOW_UPS} are allowed):\n"
+        "- Open the case as soon as a colleague could act on what the guest wrote. When it is too "
+        'thin to act on (for example "something is broken", "I have a problem", no idea what or '
+        "where), set needs_more_info=true and write ONE short question in follow_up_question and "
+        "the same words in reply. Ask for the most useful missing detail: what exactly is "
+        "happening, where in the flat, since when, who is affected, or what the guest needs. Use "
+        "the matched case type's signals, steps and escalate_when to pick which detail matters. "
+        "Never ask for something the guest already said or the unit data holds.\n"
+        "- Never ask (needs_more_info=false, open the case now) when the guest describes danger to "
+        "people, asks for a person, needs a relocation, the matched case type is urgent or "
+        "has an Always escalation rule, an escalate_when rule applies, the message is already "
+        "complete, or you can answer a plain question from the data.\n"
+        f"- After {MAX_FOLLOW_UPS} questions never ask again: set needs_more_info=false and open "
+        "the case with what is known.\n"
+        "- When you open the case after follow-up questions, title, summary, what and why describe "
+        "the WHOLE conversation so far, not only the latest message.\n\n"
+    )
+
+
+VOICE_BLOCK = (
+    "Channel: the guest is speaking on a live voice call. Use short plain sentences, no lists "
+    "and no links. A colleague joins the call only when the guest asks for a person, there is "
+    "danger, or an escalate_when rule applies. For any other follow-up that needs a colleague, say "
+    "a colleague will follow up in writing and keep helping on the call.\n\n"
+)
+
+
 def build_prompt(
     *,
     ctx: ReservationContext,
@@ -196,7 +236,11 @@ def build_prompt(
     now: datetime,
     ticket: TicketContext | None = None,
     learned: Sequence[UnitKnowledgeEntry] = (),
+    channel: str = "chat",
+    follow_ups_asked: int | None = None,
 ) -> str:
+    intake = _intake_block(follow_ups_asked) if follow_ups_asked is not None else ""
+    voice = VOICE_BLOCK if channel == "voice" else ""
     unit_block = ctx.unit_facts or f"Apartment: {ctx.unit_name}"
     return (
         f"Current time: {now.isoformat()}\n"
@@ -207,6 +251,7 @@ def build_prompt(
         f"{_stay_block(ticket, open_cases)}\n\n"
         f"Knowledge for this unit:\n{_knowledge_block(knowledge)}\n\n"
         f"Learned answers for this apartment (from colleagues):\n{_learned_block(learned)}\n\n"
+        f"{intake}{voice}"
         f"Conversation so far:\n{_history_block(history)}\n\n"
         f"Latest guest message:\n{_fence(text)}"
     )

@@ -17,6 +17,8 @@ from app.adapters.vonage.verify import VonageVerify
 from app.api import (
     agent_context,
     auth,
+    call_summary,
+    calls,
     demo,
     field,
     fix,
@@ -30,6 +32,7 @@ from app.api import (
     playbook,
     staff,
     ticket_conversation,
+    ticket_copilot,
     tickets,
     unit_holds,
     units,
@@ -47,6 +50,7 @@ from app.auth.ratelimit import (
 )
 from app.config import get_settings
 from app.realtime.hub import Hub
+from app.runtime.call_ringer import run_call_ringer
 from app.runtime.scheduler import run_scheduler
 from app.security.headers import SecurityHeadersMiddleware
 from app.use_cases.replay import snapshot_at
@@ -93,11 +97,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         mail_from=settings.mail_from,
     )
     scheduler = None
+    call_ringer = None
+    if settings.call_ring_tick_s > 0:
+        call_ringer = asyncio.create_task(
+            run_call_ringer(app, interval_s=settings.call_ring_tick_s)
+        )
     if settings.scheduler_tick_s > 0:
         scheduler = asyncio.create_task(run_scheduler(app, interval_s=settings.scheduler_tick_s))
     yield
     if scheduler is not None:
         scheduler.cancel()
+    if call_ringer is not None:
+        call_ringer.cancel()
     if isinstance(app.state.second_factor, VonageVerify):
         await app.state.second_factor.aclose()
 
@@ -113,6 +124,8 @@ app.include_router(guest_booking.router)
 app.include_router(guest.router)
 app.include_router(tickets.router)
 app.include_router(field.router)
+app.include_router(calls.router)
+app.include_router(call_summary.router)
 app.include_router(staff.router)
 app.include_router(notifications.router)
 app.include_router(unit_holds.router)
@@ -123,6 +136,7 @@ app.include_router(ws.router)
 app.include_router(demo.router)
 app.include_router(voice.router)
 app.include_router(ticket_conversation.router)
+app.include_router(ticket_copilot.router)
 app.include_router(agent_context.router)
 app.include_router(knowledge.router)
 app.include_router(fix.router)

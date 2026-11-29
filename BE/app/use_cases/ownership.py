@@ -17,28 +17,59 @@ from app.adapters.db import chat_repo
 from app.adapters.db.models import (
     Conversation,
     Message,
-    Suggestion,
+    TaskRow,
     Ticket,
-    TicketEventRow,
     User,
 )
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.domain.auth import StaffMe
-from app.domain.console import HumanMessageBody, SuggestionOption
+from app.domain.console import HumanMessageBody
 from app.domain.enums import (
     CLOSED_STATUSES,
     ConversationOwner,
     EventActor,
     MessageRole,
-    SuggestionOutcome,
-    TicketEventKind,
+    TaskKind,
+    TaskStatus,
 )
 from app.domain.events import Analysis, EventKind, NormalizedEvent
 from app.domain.playbook import Playbook
-from app.domain.reconcile import reconcile
+from app.domain.reconcile import UpdateTask, reconcile
 from app.use_cases import agent_context
 
 NOTE_KINDS = ("nudge", "handback")
+
+
+async def _start_guest_contact_task(
+    db: AsyncSession, conversation_id: uuid.UUID, now: datetime
+) -> None:
+    """Someone is now talking to the guest, so the ticket's 'tell the guest' task is in progress."""
+    row = (
+        await db.execute(
+            sa.select(TaskRow.id, TaskRow.ticket_id)
+            .join(Ticket, Ticket.id == TaskRow.ticket_id)
+            .where(
+                Ticket.conversation_id == conversation_id,
+                TaskRow.kind == TaskKind.guest_contact,
+                TaskRow.status == TaskStatus.todo,
+            )
+            .order_by(TaskRow.seq)
+            .limit(1)
+        )
+    ).first()
+    if row is not None:
+        await PostgresTicketStore(db).apply(
+            [
+                UpdateTask(
+                    ticket_id=row.ticket_id,
+                    task_id=row.id,
+                    status=TaskStatus.in_progress,
+                    cause="A colleague took over the conversation",
+                )
+            ],
+            now,
+            actor=EventActor.human,
+        )
 
 
 class ConsoleConflict(Exception):
@@ -98,6 +129,7 @@ async def takeover(
         raise ConsoleConflict(f"Already handled by {name or 'a colleague'}")
     conversation.owner = ConversationOwner.human
     conversation.owner_user_id = me.id
+    await _start_guest_contact_task(db, conversation_id, now)
     note = await _private_note(db, conversation_id, f"{me.name} took over", now, "takeover")
     return OwnershipResult(conversation, [note], me.name)
 
@@ -145,60 +177,6 @@ async def consume_agent_notes(db: AsyncSession, conversation_id: uuid.UUID) -> l
     return texts
 
 
-async def _last_guest_channel(db: AsyncSession, conversation_id: uuid.UUID) -> str:
-    row = (
-        await db.execute(
-            sa.select(Message)
-            .where(Message.conversation_id == conversation_id)
-            .where(Message.role == MessageRole.guest)
-            .order_by(Message.at.desc(), Message.seq.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    meta: dict[str, Any] = (row.llm_meta if row else None) or {}
-    return "voice" if meta.get("channel") == "voice" else "chat"
-
-
-async def _record_suggestion_outcome(
-    db: AsyncSession,
-    conversation_id: uuid.UUID,
-    body: HumanMessageBody,
-    now: datetime,
-    me: StaffMe,
-    open_tickets: list[Ticket],
-) -> None:
-    if body.suggestion_id is None:
-        return
-    suggestion = await db.get(Suggestion, body.suggestion_id)
-    if suggestion is None or suggestion.conversation_id != conversation_id:
-        return
-    if suggestion.outcome is not None:
-        return
-    options = [SuggestionOption(**o) for o in suggestion.options]
-    accepted = (
-        body.option_index is not None
-        and body.option_index < len(options)
-        and options[body.option_index].text == body.text
-    )
-    outcome = SuggestionOutcome.accepted if accepted else SuggestionOutcome.edited
-    suggestion.outcome = outcome
-    suggestion.chosen_text = body.text
-    suggestion.outcome_at = now
-    for ticket in open_tickets:
-        db.add(
-            TicketEventRow(
-                id=uuid.uuid4(),
-                ticket_id=ticket.id,
-                at=now,
-                actor=EventActor.human,
-                actor_user_id=me.id,
-                kind=TicketEventKind.suggestion,
-                cause=f"Suggestion {outcome.value} by {me.name}",
-                data={"suggestion_id": str(suggestion.id), "outcome": outcome.value},
-            )
-        )
-
-
 async def send_human(
     db: AsyncSession,
     ticket: Ticket,
@@ -207,7 +185,7 @@ async def send_human(
     now: datetime,
     playbook: Playbook,
 ) -> tuple[Message, str]:
-    """Writes the staff reply, records the suggestion outcome, and reconciles open cases.
+    """Writes the staff reply and reconciles open cases.
 
     Returns the stored message and the channel it should go out on.
     """
@@ -217,14 +195,17 @@ async def send_human(
     conversation = await lock_conversation(db, conversation_id)
     if conversation.owner != ConversationOwner.human or conversation.owner_user_id != me.id:
         raise ConsoleConflict("Take over the conversation before replying")
-    channel = await _last_guest_channel(db, conversation_id)
+    channel = body.channel
+    meta: dict[str, Any] = {"channel": channel, "by": str(me.id)}
+    if channel == "voice":
+        meta["spoken"] = True
     message = await chat_repo.add_message(
         db,
         conversation_id=conversation_id,
         role=MessageRole.human,
         text=body.text,
         at=now,
-        llm_meta={"channel": channel, "by": str(me.id)},
+        llm_meta=meta,
     )
     if body.learn is not None:
         unit = await agent_context.ticket_unit(db, ticket.id)
@@ -234,7 +215,6 @@ async def send_human(
             db, ticket=ticket, unit_id=unit.id, learn=body.learn, user_id=me.id, now=now
         )
     open_tickets = [ticket] if ticket.status not in CLOSED_STATUSES else []
-    await _record_suggestion_outcome(db, conversation_id, body, now, me, open_tickets)
 
     store = PostgresTicketStore(db)
     for open_ticket in open_tickets:

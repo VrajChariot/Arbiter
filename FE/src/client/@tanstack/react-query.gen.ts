@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { approveOutbound, closeUnit, confirmFix, confirmTicketClose, deleteUnitKnowledge, demoAdvance, demoSetClock, demoState, getAgentContext, getFieldTask, getFixRequest, getPlaybook, getTicket, getTicketConversation, guestBooking, guestCommsLoad, guestDemoAccounts, guestDemoLogin, guestExchange, guestLogout, guestMe, guestTicket, guestTickets, handBackTicket, health, issueGuestLink, listNotifications, listOutbound, listStaff, listTickets, listUnitHolds, listUnitKnowledge, listUnitReservations, listUnits, login, loginVerify, logout, me, metricsSummary, type Options, placeUnitHold, proposeHoldRelease, readNotification, rejectOutbound, rejectTicketClose, releaseUnitHold, replyFieldTask, reportFixPending, sendGuestTicketMessage, sendTicketMessage, simulateFieldReply, startGuestRequest, steerAgent, takeoverTicket, unitAvailability, updateAgentContext, updateTask, updateTicket, updateUnitKnowledge, voiceToken } from '../sdk.gen';
-import type { ApproveOutboundData, ApproveOutboundError, ApproveOutboundResponse, CloseUnitData, CloseUnitError, CloseUnitResponse, ConfirmFixData, ConfirmFixError, ConfirmFixResponse, ConfirmTicketCloseData, ConfirmTicketCloseError, ConfirmTicketCloseResponse, DeleteUnitKnowledgeData, DeleteUnitKnowledgeError, DeleteUnitKnowledgeResponse, DemoAdvanceData, DemoAdvanceError, DemoAdvanceResponse, DemoSetClockData, DemoSetClockError, DemoSetClockResponse, DemoStateData, DemoStateResponse, GetAgentContextData, GetAgentContextError, GetAgentContextResponse, GetFieldTaskData, GetFieldTaskError, GetFieldTaskResponse, GetFixRequestData, GetFixRequestError, GetFixRequestResponse, GetPlaybookData, GetPlaybookResponse, GetTicketConversationData, GetTicketConversationError, GetTicketConversationResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestBookingData, GuestBookingResponse, GuestCommsLoadData, GuestCommsLoadResponse, GuestDemoAccountsData, GuestDemoAccountsResponse, GuestDemoLoginData, GuestDemoLoginError, GuestDemoLoginResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, GuestTicketData, GuestTicketError, GuestTicketResponse, GuestTicketsData, GuestTicketsResponse, HandBackTicketData, HandBackTicketError, HandBackTicketResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListOutboundData, ListOutboundError, ListOutboundResponse, ListStaffData, ListStaffResponse, ListTicketsData, ListTicketsResponse, ListUnitHoldsData, ListUnitHoldsError, ListUnitHoldsResponse, ListUnitKnowledgeData, ListUnitKnowledgeError, ListUnitKnowledgeResponse, ListUnitReservationsData, ListUnitReservationsError, ListUnitReservationsResponse, ListUnitsData, ListUnitsResponse, LoginData, LoginError, LoginResponse, LoginVerifyData, LoginVerifyError, LoginVerifyResponse, LogoutData, LogoutResponse, MeData, MeResponse, MetricsSummaryData, MetricsSummaryResponse, PlaceUnitHoldData, PlaceUnitHoldError, PlaceUnitHoldResponse, ProposeHoldReleaseData, ProposeHoldReleaseError, ProposeHoldReleaseResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, RejectOutboundData, RejectOutboundError, RejectOutboundResponse, RejectTicketCloseData, RejectTicketCloseError, RejectTicketCloseResponse, ReleaseUnitHoldData, ReleaseUnitHoldError, ReleaseUnitHoldResponse, ReplyFieldTaskData, ReplyFieldTaskError, ReplyFieldTaskResponse, ReportFixPendingData, ReportFixPendingError, ReportFixPendingResponse, SendGuestTicketMessageData, SendGuestTicketMessageError, SendGuestTicketMessageResponse, SendTicketMessageData, SendTicketMessageError, SendTicketMessageResponse, SimulateFieldReplyData, SimulateFieldReplyError, SimulateFieldReplyResponse, StartGuestRequestData, StartGuestRequestError, StartGuestRequestResponse, SteerAgentData, SteerAgentError, SteerAgentResponse, TakeoverTicketData, TakeoverTicketError, TakeoverTicketResponse, UnitAvailabilityData, UnitAvailabilityError, UnitAvailabilityResponse, UpdateAgentContextData, UpdateAgentContextError, UpdateAgentContextResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse, UpdateTicketData, UpdateTicketError, UpdateTicketResponse, UpdateUnitKnowledgeData, UpdateUnitKnowledgeError, UpdateUnitKnowledgeResponse, VoiceTokenData, VoiceTokenResponse } from '../types.gen';
+import { approveOutbound, claimCall, closeUnit, confirmFix, confirmTicketClose, declineCall, deleteUnitKnowledge, demoAdvance, demoSetClock, demoState, endCall, endGuestCall, getAgentContext, getCallSummary, getFieldTask, getFixRequest, getPlaybook, getTicket, getTicketCall, getTicketConversation, getTicketCopilot, guestBooking, guestCommsLoad, guestDemoAccounts, guestDemoLogin, guestExchange, guestLogout, guestMe, guestTicket, guestTickets, handBackTicket, health, issueGuestLink, listNotifications, listOutbound, listRingingCalls, listStaff, listTickets, listUnitHolds, listUnitKnowledge, listUnitReservations, listUnits, login, loginVerify, logout, me, metricsSummary, type Options, placeUnitHold, proposeHoldRelease, readNotification, rejectOutbound, rejectTicketClose, releaseUnitHold, replyFieldTask, reportFixPending, requestGuestCallPerson, resolveCopilotWidget, runTicketCopilotAction, sendCallRtc, sendGuestCallRtc, sendGuestTicketMessage, sendTicketMessage, simulateFieldReply, staffVoiceToken, startGuestCall, startGuestRequest, steerAgent, takeoverTicket, unitAvailability, updateAgentContext, updateTask, updateTicket, updateUnitKnowledge, voiceToken } from '../sdk.gen';
+import type { ApproveOutboundData, ApproveOutboundError, ApproveOutboundResponse, ClaimCallData, ClaimCallError, ClaimCallResponse, CloseUnitData, CloseUnitError, CloseUnitResponse, ConfirmFixData, ConfirmFixError, ConfirmFixResponse, ConfirmTicketCloseData, ConfirmTicketCloseError, ConfirmTicketCloseResponse, DeclineCallData, DeclineCallError, DeclineCallResponse, DeleteUnitKnowledgeData, DeleteUnitKnowledgeError, DeleteUnitKnowledgeResponse, DemoAdvanceData, DemoAdvanceError, DemoAdvanceResponse, DemoSetClockData, DemoSetClockError, DemoSetClockResponse, DemoStateData, DemoStateResponse, EndCallData, EndCallError, EndCallResponse, EndGuestCallData, EndGuestCallError, EndGuestCallResponse, GetAgentContextData, GetAgentContextError, GetAgentContextResponse, GetCallSummaryData, GetCallSummaryError, GetCallSummaryResponse, GetFieldTaskData, GetFieldTaskError, GetFieldTaskResponse, GetFixRequestData, GetFixRequestError, GetFixRequestResponse, GetPlaybookData, GetPlaybookResponse, GetTicketCallData, GetTicketCallError, GetTicketCallResponse, GetTicketConversationData, GetTicketConversationError, GetTicketConversationResponse, GetTicketCopilotData, GetTicketCopilotError, GetTicketCopilotResponse, GetTicketData, GetTicketError, GetTicketResponse, GuestBookingData, GuestBookingResponse, GuestCommsLoadData, GuestCommsLoadResponse, GuestDemoAccountsData, GuestDemoAccountsResponse, GuestDemoLoginData, GuestDemoLoginError, GuestDemoLoginResponse, GuestExchangeData, GuestExchangeError, GuestExchangeResponse, GuestLogoutData, GuestLogoutResponse, GuestMeData, GuestMeResponse, GuestTicketData, GuestTicketError, GuestTicketResponse, GuestTicketsData, GuestTicketsResponse, HandBackTicketData, HandBackTicketError, HandBackTicketResponse, HealthData, HealthResponse, IssueGuestLinkData, IssueGuestLinkError, IssueGuestLinkResponse, ListNotificationsData, ListNotificationsResponse, ListOutboundData, ListOutboundError, ListOutboundResponse, ListRingingCallsData, ListRingingCallsResponse, ListStaffData, ListStaffResponse, ListTicketsData, ListTicketsResponse, ListUnitHoldsData, ListUnitHoldsError, ListUnitHoldsResponse, ListUnitKnowledgeData, ListUnitKnowledgeError, ListUnitKnowledgeResponse, ListUnitReservationsData, ListUnitReservationsError, ListUnitReservationsResponse, ListUnitsData, ListUnitsResponse, LoginData, LoginError, LoginResponse, LoginVerifyData, LoginVerifyError, LoginVerifyResponse, LogoutData, LogoutResponse, MeData, MeResponse, MetricsSummaryData, MetricsSummaryResponse, PlaceUnitHoldData, PlaceUnitHoldError, PlaceUnitHoldResponse, ProposeHoldReleaseData, ProposeHoldReleaseError, ProposeHoldReleaseResponse, ReadNotificationData, ReadNotificationError, ReadNotificationResponse, RejectOutboundData, RejectOutboundError, RejectOutboundResponse, RejectTicketCloseData, RejectTicketCloseError, RejectTicketCloseResponse, ReleaseUnitHoldData, ReleaseUnitHoldError, ReleaseUnitHoldResponse, ReplyFieldTaskData, ReplyFieldTaskError, ReplyFieldTaskResponse, ReportFixPendingData, ReportFixPendingError, ReportFixPendingResponse, RequestGuestCallPersonData, RequestGuestCallPersonError, RequestGuestCallPersonResponse, ResolveCopilotWidgetData, ResolveCopilotWidgetError, ResolveCopilotWidgetResponse, RunTicketCopilotActionData, RunTicketCopilotActionError, RunTicketCopilotActionResponse, SendCallRtcData, SendCallRtcError, SendCallRtcResponse, SendGuestCallRtcData, SendGuestCallRtcError, SendGuestCallRtcResponse, SendGuestTicketMessageData, SendGuestTicketMessageError, SendGuestTicketMessageResponse, SendTicketMessageData, SendTicketMessageError, SendTicketMessageResponse, SimulateFieldReplyData, SimulateFieldReplyError, SimulateFieldReplyResponse, StaffVoiceTokenData, StaffVoiceTokenError, StaffVoiceTokenResponse, StartGuestCallData, StartGuestCallError, StartGuestCallResponse, StartGuestRequestData, StartGuestRequestError, StartGuestRequestResponse, SteerAgentData, SteerAgentError, SteerAgentResponse, TakeoverTicketData, TakeoverTicketError, TakeoverTicketResponse, UnitAvailabilityData, UnitAvailabilityError, UnitAvailabilityResponse, UpdateAgentContextData, UpdateAgentContextError, UpdateAgentContextResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse, UpdateTicketData, UpdateTicketError, UpdateTicketResponse, UpdateUnitKnowledgeData, UpdateUnitKnowledgeError, UpdateUnitKnowledgeResponse, VoiceTokenData, VoiceTokenResponse } from '../types.gen';
 
 /**
  * Login
@@ -478,6 +478,196 @@ export const replyFieldTaskMutation = (options?: Partial<Options<ReplyFieldTaskD
     return mutationOptions;
 };
 
+export const listRingingCallsQueryKey = (options?: Options<ListRingingCallsData>) => createQueryKey('listRingingCalls', options);
+
+/**
+ * List Ringing Calls
+ */
+export const listRingingCallsOptions = (options?: Options<ListRingingCallsData>) => queryOptions<ListRingingCallsResponse, DefaultError, ListRingingCallsResponse, ReturnType<typeof listRingingCallsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listRingingCalls({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listRingingCallsQueryKey(options)
+});
+
+/**
+ * Claim Call
+ */
+export const claimCallMutation = (options?: Partial<Options<ClaimCallData>>): UseMutationOptions<ClaimCallResponse, ClaimCallError, Options<ClaimCallData>> => {
+    const mutationOptions: UseMutationOptions<ClaimCallResponse, ClaimCallError, Options<ClaimCallData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await claimCall({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Decline Call
+ */
+export const declineCallMutation = (options?: Partial<Options<DeclineCallData>>): UseMutationOptions<DeclineCallResponse, DeclineCallError, Options<DeclineCallData>> => {
+    const mutationOptions: UseMutationOptions<DeclineCallResponse, DeclineCallError, Options<DeclineCallData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await declineCall({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Start Guest Call
+ */
+export const startGuestCallMutation = (options?: Partial<Options<StartGuestCallData>>): UseMutationOptions<StartGuestCallResponse, StartGuestCallError, Options<StartGuestCallData>> => {
+    const mutationOptions: UseMutationOptions<StartGuestCallResponse, StartGuestCallError, Options<StartGuestCallData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await startGuestCall({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Request Guest Call Person
+ */
+export const requestGuestCallPersonMutation = (options?: Partial<Options<RequestGuestCallPersonData>>): UseMutationOptions<RequestGuestCallPersonResponse, RequestGuestCallPersonError, Options<RequestGuestCallPersonData>> => {
+    const mutationOptions: UseMutationOptions<RequestGuestCallPersonResponse, RequestGuestCallPersonError, Options<RequestGuestCallPersonData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await requestGuestCallPerson({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * End Guest Call
+ */
+export const endGuestCallMutation = (options?: Partial<Options<EndGuestCallData>>): UseMutationOptions<EndGuestCallResponse, EndGuestCallError, Options<EndGuestCallData>> => {
+    const mutationOptions: UseMutationOptions<EndGuestCallResponse, EndGuestCallError, Options<EndGuestCallData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await endGuestCall({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getTicketCallQueryKey = (options: Options<GetTicketCallData>) => createQueryKey('getTicketCall', options);
+
+/**
+ * Get Ticket Call
+ */
+export const getTicketCallOptions = (options: Options<GetTicketCallData>) => queryOptions<GetTicketCallResponse, GetTicketCallError, GetTicketCallResponse, ReturnType<typeof getTicketCallQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getTicketCall({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getTicketCallQueryKey(options)
+});
+
+/**
+ * Send Call Rtc
+ */
+export const sendCallRtcMutation = (options?: Partial<Options<SendCallRtcData>>): UseMutationOptions<SendCallRtcResponse, SendCallRtcError, Options<SendCallRtcData>> => {
+    const mutationOptions: UseMutationOptions<SendCallRtcResponse, SendCallRtcError, Options<SendCallRtcData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await sendCallRtc({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * End Call
+ */
+export const endCallMutation = (options?: Partial<Options<EndCallData>>): UseMutationOptions<EndCallResponse, EndCallError, Options<EndCallData>> => {
+    const mutationOptions: UseMutationOptions<EndCallResponse, EndCallError, Options<EndCallData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await endCall({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Send Guest Call Rtc
+ */
+export const sendGuestCallRtcMutation = (options?: Partial<Options<SendGuestCallRtcData>>): UseMutationOptions<SendGuestCallRtcResponse, SendGuestCallRtcError, Options<SendGuestCallRtcData>> => {
+    const mutationOptions: UseMutationOptions<SendGuestCallRtcResponse, SendGuestCallRtcError, Options<SendGuestCallRtcData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await sendGuestCallRtc({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getCallSummaryQueryKey = (options: Options<GetCallSummaryData>) => createQueryKey('getCallSummary', options);
+
+/**
+ * Get Call Summary
+ */
+export const getCallSummaryOptions = (options: Options<GetCallSummaryData>) => queryOptions<GetCallSummaryResponse, GetCallSummaryError, GetCallSummaryResponse, ReturnType<typeof getCallSummaryQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getCallSummary({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getCallSummaryQueryKey(options)
+});
+
 export const listStaffQueryKey = (options?: Options<ListStaffData>) => createQueryKey('listStaff', options);
 
 /**
@@ -832,6 +1022,23 @@ export const voiceTokenMutation = (options?: Partial<Options<VoiceTokenData>>): 
     return mutationOptions;
 };
 
+/**
+ * Staff Voice Token
+ */
+export const staffVoiceTokenMutation = (options?: Partial<Options<StaffVoiceTokenData>>): UseMutationOptions<StaffVoiceTokenResponse, StaffVoiceTokenError, Options<StaffVoiceTokenData>> => {
+    const mutationOptions: UseMutationOptions<StaffVoiceTokenResponse, StaffVoiceTokenError, Options<StaffVoiceTokenData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await staffVoiceToken({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const getTicketConversationQueryKey = (options: Options<GetTicketConversationData>) => createQueryKey('getTicketConversation', options);
 
 /**
@@ -908,6 +1115,58 @@ export const sendTicketMessageMutation = (options?: Partial<Options<SendTicketMe
     const mutationOptions: UseMutationOptions<SendTicketMessageResponse, SendTicketMessageError, Options<SendTicketMessageData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await sendTicketMessage({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getTicketCopilotQueryKey = (options: Options<GetTicketCopilotData>) => createQueryKey('getTicketCopilot', options);
+
+/**
+ * Get Ticket Copilot
+ */
+export const getTicketCopilotOptions = (options: Options<GetTicketCopilotData>) => queryOptions<GetTicketCopilotResponse, GetTicketCopilotError, GetTicketCopilotResponse, ReturnType<typeof getTicketCopilotQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getTicketCopilot({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getTicketCopilotQueryKey(options)
+});
+
+/**
+ * Resolve Copilot Widget
+ */
+export const resolveCopilotWidgetMutation = (options?: Partial<Options<ResolveCopilotWidgetData>>): UseMutationOptions<ResolveCopilotWidgetResponse, ResolveCopilotWidgetError, Options<ResolveCopilotWidgetData>> => {
+    const mutationOptions: UseMutationOptions<ResolveCopilotWidgetResponse, ResolveCopilotWidgetError, Options<ResolveCopilotWidgetData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await resolveCopilotWidget({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Run Ticket Copilot Action
+ */
+export const runTicketCopilotActionMutation = (options?: Partial<Options<RunTicketCopilotActionData>>): UseMutationOptions<RunTicketCopilotActionResponse, RunTicketCopilotActionError, Options<RunTicketCopilotActionData>> => {
+    const mutationOptions: UseMutationOptions<RunTicketCopilotActionResponse, RunTicketCopilotActionError, Options<RunTicketCopilotActionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await runTicketCopilotAction({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

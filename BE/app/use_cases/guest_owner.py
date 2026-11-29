@@ -28,7 +28,7 @@ async def _lock_assignment(db: AsyncSession) -> None:
     await db.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext('guest_owner_assign'))"))
 
 
-async def _guest_comms_users(db: AsyncSession) -> list[User]:
+async def guest_comms_users(db: AsyncSession) -> list[User]:
     rows = await db.execute(
         sa.select(User)
         .where(User.role == Role.specialist, User.team == GUEST_COMMS)
@@ -90,7 +90,7 @@ async def assign_guest_owners(
     if not tickets:
         return []
 
-    candidates = await _guest_comms_users(db)
+    candidates = await guest_comms_users(db)
     if not candidates:
         log.warning("no guest-communication specialist to own %d ticket(s)", len(tickets))
         return []
@@ -146,7 +146,7 @@ async def staff_recipients_for_ticket(
         if owner is not None:
             people[owner.id] = owner
     else:
-        for user in await _guest_comms_users(db):
+        for user in await guest_comms_users(db):
             people[user.id] = user
     if include_managers:
         managers = await db.execute(sa.select(User).where(User.role == Role.manager))

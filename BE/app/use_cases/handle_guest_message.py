@@ -12,6 +12,12 @@ from app.adapters.db.knowledge_repo import learned_for_unit
 from app.adapters.db.models import Conversation, Message, Ticket, TicketEventRow, User
 from app.adapters.db.ticket_store import PostgresTicketStore
 from app.agent.decision import AgentDecision, HandoffCard
+from app.agent.follow_up import (
+    FOLLOW_UP_KIND,
+    always_escalates,
+    follow_up_question,
+    follow_up_rounds,
+)
 from app.agent.guard import reply_problem
 from app.agent.prompt import build_prompt, build_system, build_web_followup_prompt
 from app.agent.texts import FALLBACK_REPLY, HANDOFF_REPLY
@@ -28,11 +34,12 @@ from app.domain.enums import (
 )
 from app.domain.events import Analysis, EventKind, NormalizedEvent, PriorityOverride
 from app.domain.playbook import CaseType, Playbook, is_internal
-from app.domain.reconcile import Command, ProposeClose, reconcile
+from app.domain.reconcile import FALLBACK_PRIORITY, Command, ProposeClose, reconcile
 from app.domain.tasks import Case, is_unit_defect
 from app.ports.llm import LLM, LLMError, Tier
 from app.ports.notifier import NotificationIn, Notifier, PendingDelivery
 from app.ports.web_lookup import WebLookup
+from app.use_cases import calls
 from app.use_cases.agent_context import build_ticket_context, should_write_agent_wording
 from app.use_cases.assign import assign_tasks
 from app.use_cases.field import assignment_items
@@ -50,6 +57,17 @@ MONITORED_CATEGORIES = frozenset({"resolution_signal", "status_update", "new_iss
 INFO_CASE_IDS = frozenset({"house_info", "checkin_instructions", "local_tip"})
 EMERGENCY_WHAT = "Guest reported a possible emergency"  # never the guest's own words
 EMERGENCY_WHY = "A person needs to talk to the guest now."
+
+
+def _handoff_priority(decision: AgentDecision | None, case_type: CaseType | None) -> Priority:
+    """The priority a handoff carries: the model's stated override, else the case type's own."""
+    if (
+        decision is not None
+        and decision.priority_override != "none"
+        and decision.priority_override_reason.strip()
+    ):
+        return Priority(decision.priority_override)
+    return case_type.default_priority if case_type is not None else FALLBACK_PRIORITY
 
 
 async def _lock_turn(db: AsyncSession, reservation_id: str, unit_id: str | None) -> None:
@@ -84,6 +102,7 @@ class TurnResult:
     merged: bool = False  # a draft joined an open case
     split_ticket_ids: list[uuid.UUID] = field(default_factory=list)  # cases given their own thread
     fix_ticket_ids: list[uuid.UUID] = field(default_factory=list)  # unit fix tickets opened
+    call_change: calls.CallChange | None = None  # the voice call's change to publish
 
 
 async def handle_guest_message(
@@ -203,12 +222,6 @@ async def _open_split_thread(
     )
 
 
-def _always_escalates(case_type: CaseType | None) -> bool:
-    if case_type is None:
-        return False
-    return any(rule.strip().lower().startswith("always:") for rule in case_type.escalate_when)
-
-
 async def _turn(
     db: AsyncSession,
     *,
@@ -243,6 +256,12 @@ async def _turn(
         if conversation is None:
             raise TicketNotInReservation(str(ticket_id))
     history = await chat_repo.recent_messages(db, conversation.id)
+    # A draft's ticket is written from the whole conversation, so fallbacks read all guest turns.
+    intake_text = (
+        text
+        if ticket_id is not None
+        else "; ".join([m.text for m in history if m.role == MessageRole.guest] + [text])
+    )
     guest_message = await chat_repo.add_message(
         db,
         conversation_id=conversation.id,
@@ -313,6 +332,8 @@ async def _turn(
             now=now,
             ticket=ticket_ctx,
             learned=learned,
+            channel=channel,
+            follow_ups_asked=follow_up_rounds(history) if ticket_id is None else None,
         )
         notes = [] if monitor_only else await consume_agent_notes(db, conversation.id)
         if notes:
@@ -354,7 +375,7 @@ async def _turn(
 
         if decision is None:
             # The agent cannot answer: a person takes over (plan 3.3), on one untyped case.
-            analysis = _fallback_analysis(text, candidates)
+            analysis = _fallback_analysis(intake_text, candidates)
             reply_text = FALLBACK_REPLY[ctx.language]
             handoff_reason = "agent_error"
             lock_to_human = True
@@ -377,7 +398,7 @@ async def _turn(
                 # gets the plain fallback and a person gets the case. The agent stays on.
                 guard_blocked = True
                 usages[-1]["guard"] = problem or "empty reply"
-                analysis = _fallback_analysis(text, candidates)
+                analysis = _fallback_analysis(intake_text, candidates)
                 reply_text = FALLBACK_REPLY[ctx.language]
             else:
                 matched_ct = playbook.case(decision.case_type_id) if decision.case_type_id else None
@@ -387,7 +408,7 @@ async def _turn(
                     and decision.category == "question"
                     and matched_ct.id in INFO_CASE_IDS
                 )
-                analysis = _analysis_from_decision(decision, playbook, candidates, text)
+                analysis = _analysis_from_decision(decision, playbook, candidates, intake_text)
                 if blocked_by_playbook and matched_ct is not None:
                     reply_text = HANDOFF_REPLY[ctx.language]
                     handoff_reason = (
@@ -403,7 +424,7 @@ async def _turn(
                         decision.needs_human
                         or bool(decision.handoff_reason.strip())
                         or analysis.category == "needs_human"
-                        or _always_escalates(matched_ct)
+                        or always_escalates(matched_ct)
                     ):
                         handoff_reason = (
                             decision.handoff_reason.strip()
@@ -419,6 +440,34 @@ async def _turn(
         if decision is None or analysis.category not in MONITORED_CATEGORIES:
             await db.commit()
             return TurnResult(conversation.id, guest_message, None, [], ticket_id=ticket_id)
+
+    if ticket_id is None and not human_owned and not guard_blocked and decision is not None:
+        question = follow_up_question(
+            decision=decision,
+            analysis=analysis,
+            playbook=playbook,
+            candidates=candidates,
+            history=history,
+        )
+        if question is not None:
+            # Too thin for a good ticket: ask, keep the draft, open nothing and tell nobody.
+            conversation.agent_confidence = decision.confidence
+            conversation.guest_frustration = decision.guest_frustration
+            asked = await chat_repo.add_message(
+                db,
+                conversation_id=conversation.id,
+                role=MessageRole.agent,
+                text=question,
+                at=now + timedelta(milliseconds=1),
+                llm_meta={
+                    "category": analysis.category,
+                    "kind": FOLLOW_UP_KIND,
+                    "ticket_ids": [],
+                    **_merge_usages(usages),
+                },
+            )
+            await db.commit()
+            return TurnResult(conversation.id, guest_message, asked, [], ticket_id=None)
 
     created_ids: list[uuid.UUID] = []
     touched: set[uuid.UUID] = set()
@@ -519,8 +568,35 @@ async def _turn(
             handoff_reason = relocation.handoff_reason
             handoff_card = relocation.handoff_card
 
+    ring = False
+    if channel == "voice" and handoff_reason is not None:
+        ring_type = (
+            playbook.case(decision.case_type_id)
+            if decision is not None and decision.case_type_id
+            else None
+        )
+        ring = calls.rings_staff(
+            emergency=analysis.category == "emergency",
+            agent_error=decision is None,
+            guest_asked=decision is not None and decision.asked_for_person,
+            relocation_needs_person=relocation is not None
+            and relocation.handoff_reason is not None,
+            escalation_applies=decision is not None
+            and (decision.escalation_applies or always_escalates(ring_type)),
+            priority=_handoff_priority(decision, ring_type),
+        )
+    on_call = (
+        channel == "voice"
+        and handoff_reason is not None
+        and await calls.live_call(db, conversation.id, lock=False) is not None
+    )
+    # A routine follow-up on a live call does not take the call from the agent.
+    stays_on_call = on_call and not ring
+    # A ring decided before any call exists is kept for the call the guest starts next.
+    if ring and not on_call and not guard_blocked:
+        conversation.ring_pending = True
     if handoff_reason is not None and not guard_blocked:
-        if lock_to_human:
+        if lock_to_human and not stays_on_call:
             conversation.owner = ConversationOwner.human
         conversation.attention_reason = handoff_reason
         if handoff_card is not None:
@@ -528,13 +604,25 @@ async def _turn(
     elif analysis.category == "resolution_signal":
         conversation.attention_reason = None
 
+    call_change = None
+    if channel == "voice":
+        call_change = await calls.on_turn(
+            db,
+            conversation_id=conversation.id,
+            handoff_reason=handoff_reason,
+            ring=ring,
+            guard_blocked=guard_blocked,
+            emergency=analysis.category == "emergency",
+            now=now,
+        )
+
     await _record_tickets(
         db,
         ticket_ids=ticket_ids,
         created_ids=created_ids,
         analysis=analysis,
         decision=decision,
-        guest_text=text,
+        guest_text=intake_text,
         usages=usages,
         handoff_reason=handoff_reason if not guard_blocked else None,
         handoff_card=handoff_card if not guard_blocked else None,
@@ -545,7 +633,9 @@ async def _turn(
     if notifier is not None and (owner_items or fix_items):
         deliveries += await notifier.record(db, [*owner_items, *fix_items], now=now)
     if notifier is not None and assigned:
-        deliveries += await notifier.record(db, await assignment_items(db, assigned), now=now)
+        deliveries += await notifier.record(
+            db, await assignment_items(db, assigned, now=now), now=now
+        )
     if notifier is not None and handoff_reason is not None and not guard_blocked:
         deliveries += await _notify_staff(
             db,
@@ -613,6 +703,7 @@ async def _turn(
         merged=merged,
         split_ticket_ids=split_ids,
         fix_ticket_ids=fix_ticket_ids,
+        call_change=call_change,
     )
 
 
@@ -789,7 +880,7 @@ async def _notify_staff(
         return []
     link = f"/tickets/{ticket_id}" if ticket_id is not None else None
     if kind == "emergency":
-        title = f"Possible medical emergency in {unit_name}"
+        title = f"Guest emergency in {unit_name}"
         body = EMERGENCY_WHAT
     else:
         title = f"Conversation needs a person · {unit_name}"

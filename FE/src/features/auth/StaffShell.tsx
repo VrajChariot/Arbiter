@@ -10,8 +10,12 @@ import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { exactTime, relativeTime } from '@/features/board/format'
 import { ticketKeys } from '@/features/board/queries'
+import { RingCard } from '@/features/calls/RingCard'
+import { callKeys } from '@/features/calls/queries'
+import { applySummaryReady, invalidateTicketCalls } from '@/features/calls/staffCallQueries'
 import { t, type Lang } from '@/lib/i18n'
-import { useLiveEvents } from '@/lib/live'
+import { useLiveEvents, type LiveEvent } from '@/lib/live'
+import { publishRtc, type RtcEvent } from '@/lib/rtc'
 import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -205,16 +209,25 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
   })
   const refreshTickets = () => void queryClient.invalidateQueries({ queryKey: ticketKeys.all })
   const refreshNotifications = () => void queryClient.invalidateQueries({ queryKey: notificationKeys })
+  const [callEvent, setCallEvent] = useState<LiveEvent | null>(null)
   const { connected } = useLiveEvents(
     'staff',
     (event) => {
       if (event.type === 'ticket') refreshTickets()
       if (event.type === 'notification') refreshNotifications()
+      if (event.type === 'call') {
+        setCallEvent(event)
+        void queryClient.invalidateQueries({ queryKey: callKeys.ringing })
+        invalidateTicketCalls(queryClient)
+      }
+      if (event.type === 'rtc') publishRtc(event as RtcEvent)
+      if (event.type === 'call_summary') applySummaryReady(queryClient, event.call_id as string)
     },
     undefined,
     () => {
       refreshTickets()
       refreshNotifications()
+      void queryClient.invalidateQueries({ queryKey: callKeys.ringing })
     },
   )
   const [leaving, setLeaving] = useState(false)
@@ -302,6 +315,7 @@ export function StaffShell({ me, children }: { me: StaffMe; children: ReactNode 
       )}
       <ReconnectBanner connected={connected} />
       <main className="container-page flex-1 py-6">{children}</main>
+      <RingCard me={me} lastEvent={callEvent} />
     </div>
   )
 }

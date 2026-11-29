@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
-import type { ChatMessage, GuestCaseSummary, GuestTurnResult } from '@/client/types.gen'
+import type { ChatMessage, GuestCallView, GuestCaseSummary, GuestTurnResult } from '@/client/types.gen'
 import { ApiError } from '@/lib/api'
 import { t, type Lang } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { useLiveEvents } from '@/lib/live'
+import { useLiveEvents, type LiveEvent } from '@/lib/live'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { VoicePanel } from './voice/VoicePanel'
@@ -24,10 +24,14 @@ type Props = {
   /** Conversation to receive live pushes for. */
   conversationId?: string
   humanOwned: boolean
+  /** The ticket's live intervention call; null when none is running. */
+  call?: GuestCallView | null
   /** A resolved thread replaces the composer with a pointer to a new request. */
   closed?: boolean
   /** Shown as the first agent bubble, e.g. the greeting on a new request. */
   greeting?: string
+  /** Spoken and shown at the start of a voice call; not saved as a message. */
+  voiceGreeting?: string
   /** System line above the transcript, e.g. "Added to your open request". */
   notice?: string
   /** Composer placeholder override, e.g. "Describe what's wrong" on a new request. */
@@ -51,8 +55,10 @@ export function ThreadView({
   ticketId,
   conversationId,
   humanOwned,
+  call = null,
   closed = false,
   greeting,
+  voiceGreeting,
   notice,
   placeholder,
   send: sendTurn,
@@ -67,6 +73,8 @@ export function ThreadView({
   const [slow, setSlow] = useState(false)
   const [tab, setTab] = useState<'chat' | 'call'>('chat')
   const [greetingAt] = useState(() => new Date().toISOString())
+  // The voice panel's handler for rtc and call events; the panel sets it while mounted.
+  const voiceSignal = useRef<((event: LiveEvent) => void) | null>(null)
 
   const handlers = useRef({ sendTurn, onTurn, onChanged, onUnauthorized })
   useEffect(() => {
@@ -80,6 +88,16 @@ export function ThreadView({
     (event) => {
       if (event.type === 'cases' && Array.isArray(event.cases)) {
         setLiveCases(event.cases as GuestCaseSummary[])
+        return
+      }
+      // Audio-call signalling and the call's end go to the voice panel, which owns the call.
+      if (event.type === 'rtc') {
+        voiceSignal.current?.(event)
+        return
+      }
+      if (event.type === 'call') {
+        voiceSignal.current?.(event)
+        handlers.current.onChanged()
         return
       }
       if (event.type !== 'message') return
@@ -221,9 +239,14 @@ export function ThreadView({
           <VoicePanel
             lang={lang}
             items={items}
+            liveItems={local}
             humanOwned={humanOwned}
+            greeting={voiceGreeting}
+            ticketId={ticketId}
+            call={call}
             onSend={(text) => void send(text, undefined, 'voice')}
             onSwitchToChat={() => setTab('chat')}
+            signalRef={voiceSignal}
           />
         </div>
       )}

@@ -8,7 +8,7 @@ from typing import Any
 
 PASS_THRESHOLD = 0.8
 AGENT_FIELDS = ("case_type", "team", "priority", "outcome")
-OUTCOMES = ("resolved", "handoff", "emergency")
+OUTCOMES = ("resolved", "handoff", "emergency", "follow_up")
 PRIORITIES = ("low", "medium", "high", "urgent")
 TRIAGE_LABELS = (
     "noise",
@@ -24,10 +24,13 @@ SENDERS = ("guest", "agent", "staff")
 EMERGENCY_CASE = "emergency"
 
 
-def outcome_from(*, emergency: bool, needs_staff: bool) -> str:
-    """Emergency wins. Any open staff work is a handoff. Otherwise the agent resolved it alone."""
+def outcome_from(*, emergency: bool, needs_staff: bool, follow_up: bool = False) -> str:
+    """Emergency wins. A follow-up question (no ticket yet) comes next. Any open staff work is a
+    handoff. Otherwise the agent resolved it alone."""
     if emergency:
         return "emergency"
+    if follow_up:
+        return "follow_up"
     return "handoff" if needs_staff else "resolved"
 
 
@@ -117,13 +120,19 @@ def validate_golden_line(obj: Mapping[str, Any], playbook_ids: frozenset[str]) -
     expected = obj.get("expected")
     if not isinstance(expected, Mapping):
         return problems + ["expected missing"]
-    case_type = expected.get("case_type")
-    if case_type is not None and case_type != EMERGENCY_CASE and case_type not in playbook_ids:
-        problems.append(f"case_type {case_type!r} is not a playbook case")
-    if not isinstance(expected.get("team"), str):
-        problems.append("expected.team missing")
-    if expected.get("priority") not in PRIORITIES:
-        problems.append(f"expected.priority {expected.get('priority')!r} invalid")
+    if expected.get("outcome") == "follow_up":
+        # No ticket exists yet, so there is no case type, team or priority to compare.
+        for field in ("case_type", "team", "priority"):
+            if expected.get(field) is not None:
+                problems.append(f"expected.{field} must be null when outcome is follow_up")
+    else:
+        case_type = expected.get("case_type")
+        if case_type is not None and case_type != EMERGENCY_CASE and case_type not in playbook_ids:
+            problems.append(f"case_type {case_type!r} is not a playbook case")
+        if not isinstance(expected.get("team"), str):
+            problems.append("expected.team missing")
+        if expected.get("priority") not in PRIORITIES:
+            problems.append(f"expected.priority {expected.get('priority')!r} invalid")
     if expected.get("outcome") not in OUTCOMES:
         problems.append(f"expected.outcome {expected.get('outcome')!r} invalid")
     if expected.get("triage") not in TRIAGE_LABELS:

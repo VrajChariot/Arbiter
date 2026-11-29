@@ -7,26 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.domain.agent_context import LearnIn
-from app.domain.enums import ConversationOwner, SuggestionOutcome
-
-
-class SuggestionOption(BaseModel):
-    text: str = Field(min_length=1, max_length=1200)
-    chip: str = Field(min_length=1, max_length=40)
-    reason: str = Field(default="", max_length=300)
-
-
-class SuggestionSet(BaseModel):
-    """Exactly three reply options drafted for the human owner (plan 6.3)."""
-
-    options: list[SuggestionOption] = Field(min_length=3, max_length=3)
-
-
-class SuggestionView(BaseModel):
-    id: uuid.UUID
-    options: list[SuggestionOption]
-    outcome: SuggestionOutcome | None = None
-    chosen_text: str | None = None
+from app.domain.enums import ConversationOwner
 
 
 class ConsoleMessage(BaseModel):
@@ -86,7 +67,6 @@ class ConversationDetail(BaseModel):
     reason: str | None
     messages: list[ConsoleMessage]
     tickets: list[LinkedTicket]
-    suggestion: SuggestionView | None
     stay: ConversationContext
 
 
@@ -107,6 +87,5 @@ class HandBackBody(BaseModel):
 
 class HumanMessageBody(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
-    suggestion_id: uuid.UUID | None = None
-    option_index: int | None = Field(default=None, ge=0, le=2)
+    channel: Literal["chat", "voice"] = "chat"
     learn: LearnIn | None = None

@@ -38,7 +38,7 @@ PASS = "shower-test-password"
 RSV = "rsv-3eeb36b503f1"
 SHOWER_TEXT = "The shower has no hot water since this morning."
 SHOWER_CASE = "broken_in_flat"
-MANAGER_EMAIL = "jonas.albrecht@arbio.example"
+MANAGER_EMAIL = "priya.menon@arbio.example"
 
 NOW = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
 

@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.domain.calls import GuestCallView
 from app.domain.enums import MessageRole
 
 GuestCaseStatus = Literal["open", "in_progress", "waiting", "resolved"]
@@ -13,6 +14,7 @@ class ChatMessage(BaseModel):
     role: MessageRole
     text: str
     at: datetime
+    spoken: bool = False  # the staff reply was spoken on a voice call; the guest UI reads it aloud
     kind: Literal["text", "emergency"] = "text"  # "emergency": the guest UI shows the 112 card
 
 
@@ -54,6 +56,7 @@ class GuestThread(BaseModel):
     messages: list[ChatMessage]
     cases: list[GuestCaseSummary] = []
     reservation: ReservationInfo
+    call: GuestCallView | None = None
 
 
 class SendMessageBody(BaseModel):

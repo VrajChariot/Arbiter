@@ -407,7 +407,7 @@ async def ingest_event(
 
     deliveries = await _notify_staff(db, notifier=notifier, created=created, flags=flags, now=now)
     deliveries += await notifier.record(
-        db, [*owner_items, *fix_items, *await assignment_items(db, assigned)], now=now
+        db, [*owner_items, *fix_items, *await assignment_items(db, assigned, now=now)], now=now
     )
     await db.commit()
     if hub is not None:

@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { getTicket, getTicketConversation } from '@/client/sdk.gen'
-import type { ConversationDetail, TicketDetail } from '@/client/types.gen'
+import type { ConversationDetail, TicketDetail, Widget } from '@/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,6 +15,7 @@ import { priorityKey, priorityTone, statusKey, statusTone } from '@/features/boa
 import { ticketKeys } from '@/features/board/queries'
 import { TodoList } from '@/features/board/TodoList'
 import { ActionErrors } from '@/features/board/TicketActions'
+import { applyCopilotEvent } from '@/features/calls/staffCallQueries'
 import { ApiError, errorMessage } from '@/lib/api'
 import { t, type Lang, type StringKey } from '@/lib/i18n'
 import { useLiveEvents } from '@/lib/live'
@@ -36,7 +37,7 @@ const TAB_LABEL: Record<Tab, StringKey> = {
   stay: 'ticket.tab.stay',
 }
 /** Live events that change what the conversation pane shows. */
-const CONVERSATION_EVENTS: Record<string, true> = { message: true, owner: true, 'suggestions.ready': true }
+const CONVERSATION_EVENTS: Record<string, true> = { message: true, owner: true }
 
 /** Statuses that end a ticket: its chat is read-only and its to-do list is finished. */
 const CLOSED = new Set<string>(['resolved', 'resolved_by_agent'])
@@ -86,6 +87,7 @@ function TicketView({ ticketId }: { ticketId: string }) {
       if (CONVERSATION_EVENTS[event.type]) {
         void qc.invalidateQueries({ queryKey: ticketKeys.conversation(ticketId) })
       }
+      if (event.type === 'copilot') applyCopilotEvent(qc, ticketId, event.widgets as Widget[])
     },
     undefined,
     undefined,

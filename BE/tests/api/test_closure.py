@@ -11,7 +11,7 @@ from app.main import app
 from tests.fakes import FakeLLM
 
 PASS = "test-staff-password"
-MANAGER = "jonas.albrecht@arbio.example"
+MANAGER = "priya.menon@arbio.example"
 SETTLED = CLOSED_STATUSES | {TicketStatus.close_proposed}
 
 
@@ -184,7 +184,6 @@ async def test_metrics_summary_shape(client, db):
         "tickets_total",
         "resolved_by_agent_pct",
         "handoffs",
-        "suggestion_acceptance_pct",
         "avg_tokens_per_ticket",
         "avg_cost_per_ticket_usd",
         "agent_turn_p50_latency_ms",

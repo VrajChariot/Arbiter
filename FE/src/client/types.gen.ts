@@ -90,6 +90,38 @@ export type AgentContextView = {
 };
 
 /**
+ * AppliedAction
+ *
+ * A copilot widget the specialist acted on; stored as a ticket event so reloads keep it.
+ */
+export type AppliedAction = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Outcome
+     */
+    outcome: 'said' | 'sent' | 'applied';
+    /**
+     * Result
+     */
+    result?: string | null;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * By Name
+     */
+    by_name?: string | null;
+};
+
+/**
  * ApproveIn
  */
 export type ApproveIn = {
@@ -123,6 +155,62 @@ export type AssignmentView = {
      * Guest Owner Reason
      */
     guest_owner_reason?: string | null;
+};
+
+/**
+ * CallState
+ */
+export type CallState = 'agent' | 'needs_human' | 'human' | 'ended';
+
+/**
+ * CallSummary
+ *
+ * The stored post-call summary; `summary` is None while generation is pending.
+ */
+export type CallSummary = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    state: CallState;
+    /**
+     * Summary
+     */
+    summary?: string | null;
+    /**
+     * Outcome
+     */
+    outcome?: string | null;
+    /**
+     * Follow Ups
+     */
+    follow_ups?: Array<FollowUp>;
+    /**
+     * Transcript
+     */
+    transcript?: Array<CallTranscriptLine>;
+};
+
+/**
+ * CallTranscriptLine
+ */
+export type CallTranscriptLine = {
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * By Name
+     */
+    by_name?: string | null;
 };
 
 /**
@@ -212,6 +300,10 @@ export type ChatMessage = {
      */
     at: string;
     /**
+     * Spoken
+     */
+    spoken?: boolean;
+    /**
      * Kind
      */
     kind?: 'text' | 'emergency';
@@ -234,6 +326,20 @@ export type ChildTicketView = {
      */
     title: string;
     status: TicketStatus;
+};
+
+/**
+ * ClaimCallResult
+ */
+export type ClaimCallResult = {
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
 };
 
 /**
@@ -475,7 +581,6 @@ export type ConversationDetail = {
      * Tickets
      */
     tickets: Array<LinkedTicket>;
-    suggestion: SuggestionView | null;
     stay: ConversationContext;
 };
 
@@ -483,6 +588,32 @@ export type ConversationDetail = {
  * ConversationOwner
  */
 export type ConversationOwner = 'agent' | 'human';
+
+/**
+ * CopilotActionResult
+ */
+export type CopilotActionResult = {
+    /**
+     * Result
+     */
+    result: string;
+};
+
+/**
+ * CopilotState
+ *
+ * What the specialist's copilot shows now: the current widgets and what was done from them.
+ */
+export type CopilotState = {
+    /**
+     * Widgets
+     */
+    widgets?: Array<Widget>;
+    /**
+     * Applied
+     */
+    applied?: Array<AppliedAction>;
+};
 
 /**
  * EmergencyPolicy
@@ -701,6 +832,34 @@ export type FixRequestView = {
 };
 
 /**
+ * FollowUp
+ *
+ * A follow-up team the call summary proposes; `pinged` and `task_id` record what ran.
+ */
+export type FollowUp = {
+    /**
+     * Team
+     */
+    team: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Needs Call
+     */
+    needs_call: boolean;
+    /**
+     * Pinged
+     */
+    pinged?: boolean;
+    /**
+     * Task Id
+     */
+    task_id?: string | null;
+};
+
+/**
  * GuestBooking
  */
 export type GuestBooking = {
@@ -744,6 +903,23 @@ export type GuestBooking = {
      * Language
      */
     language: string;
+};
+
+/**
+ * GuestCallView
+ *
+ * The guest's view of their live call: state only, plus the claimer's first name once human.
+ */
+export type GuestCallView = {
+    /**
+     * Id
+     */
+    id: string;
+    state: CallState;
+    /**
+     * Person Name
+     */
+    person_name?: string | null;
 };
 
 /**
@@ -906,6 +1082,7 @@ export type GuestThread = {
      */
     cases?: Array<GuestCaseSummary>;
     reservation: ReservationInfo;
+    call?: GuestCallView | null;
 };
 
 /**
@@ -1052,13 +1229,9 @@ export type HumanMessageBody = {
      */
     text: string;
     /**
-     * Suggestion Id
+     * Channel
      */
-    suggestion_id?: string | null;
-    /**
-     * Option Index
-     */
-    option_index?: number | null;
+    channel?: 'chat' | 'voice';
     learn?: LearnIn | null;
 };
 
@@ -1180,10 +1353,6 @@ export type MetricsSummary = {
      * Handoffs
      */
     handoffs: number;
-    /**
-     * Suggestion Acceptance Pct
-     */
-    suggestion_acceptance_pct: number | null;
     /**
      * Avg Tokens Per Ticket
      */
@@ -1434,9 +1603,95 @@ export type ReservationInfo = {
 };
 
 /**
+ * ResolveWidgetBody
+ *
+ * How the specialist closed a widget; `dismissed` only removes it.
+ */
+export type ResolveWidgetBody = {
+    /**
+     * Outcome
+     */
+    outcome: 'said' | 'sent' | 'dismissed';
+};
+
+/**
+ * RingingCall
+ *
+ * One call ringing a staff member's console (plan 7.2 B2).
+ */
+export type RingingCall = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    /**
+     * Ticket Number
+     */
+    ticket_number: number;
+    /**
+     * Guest Name
+     */
+    guest_name: string;
+    /**
+     * Unit Name
+     */
+    unit_name: string;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Problem
+     */
+    problem: string | null;
+    /**
+     * Tried
+     */
+    tried: string | null;
+    /**
+     * Says Now
+     */
+    says_now: string | null;
+    /**
+     * Needs Human At
+     */
+    needs_human_at: string;
+    /**
+     * Emergency
+     */
+    emergency: boolean;
+};
+
+/**
  * Role
  */
 export type Role = 'specialist' | 'manager' | 'field';
+
+/**
+ * RtcSignal
+ *
+ * One WebRTC signalling step relayed between the specialist and the guest browser.
+ */
+export type RtcSignal = {
+    /**
+     * Kind
+     */
+    kind: 'offer' | 'answer' | 'ice' | 'bye';
+    /**
+     * Payload
+     */
+    payload?: {
+        [key: string]: unknown;
+    };
+};
 
 /**
  * Scope
@@ -1469,6 +1724,51 @@ export type SendMessageBody = {
      * Channel
      */
     channel?: 'chat' | 'voice';
+};
+
+/**
+ * StaffCallView
+ *
+ * The staff view of a call: state, who holds it, and whether the summary is stored.
+ */
+export type StaffCallView = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    state: CallState;
+    /**
+     * Claimed By Id
+     */
+    claimed_by_id?: string | null;
+    /**
+     * Claimed By Name
+     */
+    claimed_by_name?: string | null;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Claimed At
+     */
+    claimed_at?: string | null;
+    /**
+     * Ended At
+     */
+    ended_at?: string | null;
+    /**
+     * Summary Ready
+     */
+    summary_ready?: boolean;
 };
 
 /**
@@ -1532,6 +1832,18 @@ export type StaffOut = {
 };
 
 /**
+ * StaffVoiceTokenBody
+ *
+ * Asks for the specialist's speech-to-text token on a call they hold.
+ */
+export type StaffVoiceTokenBody = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+};
+
+/**
  * StartRequestBody
  */
 export type StartRequestBody = {
@@ -1557,48 +1869,6 @@ export type StateOut = {
      * Simulated Now
      */
     simulated_now: string | null;
-};
-
-/**
- * SuggestionOption
- */
-export type SuggestionOption = {
-    /**
-     * Text
-     */
-    text: string;
-    /**
-     * Chip
-     */
-    chip: string;
-    /**
-     * Reason
-     */
-    reason?: string;
-};
-
-/**
- * SuggestionOutcome
- */
-export type SuggestionOutcome = 'accepted' | 'edited' | 'ignored';
-
-/**
- * SuggestionView
- */
-export type SuggestionView = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Options
-     */
-    options: Array<SuggestionOption>;
-    outcome?: SuggestionOutcome | null;
-    /**
-     * Chosen Text
-     */
-    chosen_text?: string | null;
 };
 
 /**
@@ -1860,7 +2130,7 @@ export type TicketDetail = {
 /**
  * TicketEventKind
  */
-export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'suggestion' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn' | 'handoff' | 'triage' | 'hold_placed' | 'hold_release_proposed' | 'hold_released' | 'hold_escalated' | 'outbound_sent' | 'outbound_rejected' | 'reservation_moved' | 'relocation_offered' | 'context_edited' | 'knowledge_learned' | 'fix_requested' | 'fix_reminded';
+export type TicketEventKind = 'created' | 'updated' | 'status_changed' | 'priority_overridden' | 'assigned' | 'close_proposed' | 'closed' | 'note' | 'agent_error' | 'task_created' | 'task_updated' | 'task_done' | 'reopened' | 'guest_informed' | 'fix_confirmed' | 'external_event' | 'check_flag' | 'chased' | 'overdue' | 'linked' | 'agent_turn' | 'handoff' | 'triage' | 'hold_placed' | 'hold_release_proposed' | 'hold_released' | 'hold_escalated' | 'outbound_sent' | 'outbound_rejected' | 'reservation_moved' | 'relocation_offered' | 'context_edited' | 'knowledge_learned' | 'fix_requested' | 'fix_reminded';
 
 /**
  * TicketIssueView
@@ -2258,6 +2528,63 @@ export type VoiceTokenResult = {
      * Language
      */
     language: 'en' | 'de';
+};
+
+/**
+ * Widget
+ *
+ * One live copilot suggestion, private to the specialist.
+ */
+export type Widget = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'say_this' | 'fact' | 'heads_up' | 'action';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Source
+     */
+    source: string;
+    action?: WidgetAction | null;
+};
+
+/**
+ * WidgetAction
+ *
+ * A one-click action a copilot widget offers; `id` is a server allowlist key.
+ */
+export type WidgetAction = {
+    /**
+     * Id
+     */
+    id: 'ping_team' | 'create_task';
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Team
+     */
+    team: string;
+    /**
+     * Title
+     */
+    title?: string | null;
 };
 
 export type LoginData = {
@@ -2869,6 +3196,326 @@ export type ReplyFieldTaskResponses = {
 
 export type ReplyFieldTaskResponse = ReplyFieldTaskResponses[keyof ReplyFieldTaskResponses];
 
+export type ListRingingCallsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calls/ringing';
+};
+
+export type ListRingingCallsResponses = {
+    /**
+     * Response Listringingcalls
+     *
+     * Successful Response
+     */
+    200: Array<RingingCall>;
+};
+
+export type ListRingingCallsResponse = ListRingingCallsResponses[keyof ListRingingCallsResponses];
+
+export type ClaimCallData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/calls/{call_id}/claim';
+};
+
+export type ClaimCallErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ClaimCallError = ClaimCallErrors[keyof ClaimCallErrors];
+
+export type ClaimCallResponses = {
+    /**
+     * Successful Response
+     */
+    200: ClaimCallResult;
+};
+
+export type ClaimCallResponse = ClaimCallResponses[keyof ClaimCallResponses];
+
+export type DeclineCallData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/calls/{call_id}/decline';
+};
+
+export type DeclineCallErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeclineCallError = DeclineCallErrors[keyof DeclineCallErrors];
+
+export type DeclineCallResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeclineCallResponse = DeclineCallResponses[keyof DeclineCallResponses];
+
+export type StartGuestCallData = {
+    body?: never;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/guest/tickets/{ticket_id}/call';
+};
+
+export type StartGuestCallErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StartGuestCallError = StartGuestCallErrors[keyof StartGuestCallErrors];
+
+export type StartGuestCallResponses = {
+    /**
+     * Successful Response
+     */
+    200: GuestCallView;
+};
+
+export type StartGuestCallResponse = StartGuestCallResponses[keyof StartGuestCallResponses];
+
+export type RequestGuestCallPersonData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/guest/calls/{call_id}/talk-to-person';
+};
+
+export type RequestGuestCallPersonErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RequestGuestCallPersonError = RequestGuestCallPersonErrors[keyof RequestGuestCallPersonErrors];
+
+export type RequestGuestCallPersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: GuestCallView;
+};
+
+export type RequestGuestCallPersonResponse = RequestGuestCallPersonResponses[keyof RequestGuestCallPersonResponses];
+
+export type EndGuestCallData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/guest/calls/{call_id}/end';
+};
+
+export type EndGuestCallErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type EndGuestCallError = EndGuestCallErrors[keyof EndGuestCallErrors];
+
+export type EndGuestCallResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type EndGuestCallResponse = EndGuestCallResponses[keyof EndGuestCallResponses];
+
+export type GetTicketCallData = {
+    body?: never;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}/call';
+};
+
+export type GetTicketCallErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetTicketCallError = GetTicketCallErrors[keyof GetTicketCallErrors];
+
+export type GetTicketCallResponses = {
+    /**
+     * Response Getticketcall
+     *
+     * Successful Response
+     */
+    200: StaffCallView | null;
+};
+
+export type GetTicketCallResponse = GetTicketCallResponses[keyof GetTicketCallResponses];
+
+export type SendCallRtcData = {
+    body: RtcSignal;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/calls/{call_id}/rtc';
+};
+
+export type SendCallRtcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SendCallRtcError = SendCallRtcErrors[keyof SendCallRtcErrors];
+
+export type SendCallRtcResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SendCallRtcResponse = SendCallRtcResponses[keyof SendCallRtcResponses];
+
+export type EndCallData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/calls/{call_id}/end';
+};
+
+export type EndCallErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type EndCallError = EndCallErrors[keyof EndCallErrors];
+
+export type EndCallResponses = {
+    /**
+     * Successful Response
+     */
+    200: StaffCallView;
+};
+
+export type EndCallResponse = EndCallResponses[keyof EndCallResponses];
+
+export type SendGuestCallRtcData = {
+    body: RtcSignal;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/guest/calls/{call_id}/rtc';
+};
+
+export type SendGuestCallRtcErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SendGuestCallRtcError = SendGuestCallRtcErrors[keyof SendGuestCallRtcErrors];
+
+export type SendGuestCallRtcResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SendGuestCallRtcResponse = SendGuestCallRtcResponses[keyof SendGuestCallRtcResponses];
+
+export type GetCallSummaryData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/calls/{call_id}/summary';
+};
+
+export type GetCallSummaryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetCallSummaryError = GetCallSummaryErrors[keyof GetCallSummaryErrors];
+
+export type GetCallSummaryResponses = {
+    /**
+     * Successful Response
+     */
+    200: CallSummary;
+};
+
+export type GetCallSummaryResponse = GetCallSummaryResponses[keyof GetCallSummaryResponses];
+
 export type ListStaffData = {
     body?: never;
     path?: never;
@@ -3387,6 +4034,31 @@ export type VoiceTokenResponses = {
 
 export type VoiceTokenResponse = VoiceTokenResponses[keyof VoiceTokenResponses];
 
+export type StaffVoiceTokenData = {
+    body: StaffVoiceTokenBody;
+    path?: never;
+    query?: never;
+    url: '/api/voice/staff-token';
+};
+
+export type StaffVoiceTokenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StaffVoiceTokenError = StaffVoiceTokenErrors[keyof StaffVoiceTokenErrors];
+
+export type StaffVoiceTokenResponses = {
+    /**
+     * Successful Response
+     */
+    200: VoiceTokenResult;
+};
+
+export type StaffVoiceTokenResponse = StaffVoiceTokenResponses[keyof StaffVoiceTokenResponses];
+
 export type GetTicketConversationData = {
     body?: never;
     path: {
@@ -3536,6 +4208,104 @@ export type SendTicketMessageResponses = {
 };
 
 export type SendTicketMessageResponse = SendTicketMessageResponses[keyof SendTicketMessageResponses];
+
+export type GetTicketCopilotData = {
+    body?: never;
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}/copilot';
+};
+
+export type GetTicketCopilotErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetTicketCopilotError = GetTicketCopilotErrors[keyof GetTicketCopilotErrors];
+
+export type GetTicketCopilotResponses = {
+    /**
+     * Successful Response
+     */
+    200: CopilotState;
+};
+
+export type GetTicketCopilotResponse = GetTicketCopilotResponses[keyof GetTicketCopilotResponses];
+
+export type ResolveCopilotWidgetData = {
+    body: ResolveWidgetBody;
+    path: {
+        /**
+         * Widget Id
+         */
+        widget_id: string;
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}/copilot/widgets/{widget_id}/resolve';
+};
+
+export type ResolveCopilotWidgetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ResolveCopilotWidgetError = ResolveCopilotWidgetErrors[keyof ResolveCopilotWidgetErrors];
+
+export type ResolveCopilotWidgetResponses = {
+    /**
+     * Successful Response
+     */
+    200: CopilotState;
+};
+
+export type ResolveCopilotWidgetResponse = ResolveCopilotWidgetResponses[keyof ResolveCopilotWidgetResponses];
+
+export type RunTicketCopilotActionData = {
+    body?: never;
+    path: {
+        /**
+         * Widget Id
+         */
+        widget_id: string;
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/tickets/{ticket_id}/copilot/actions/{widget_id}';
+};
+
+export type RunTicketCopilotActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RunTicketCopilotActionError = RunTicketCopilotActionErrors[keyof RunTicketCopilotActionErrors];
+
+export type RunTicketCopilotActionResponses = {
+    /**
+     * Successful Response
+     */
+    200: CopilotActionResult;
+};
+
+export type RunTicketCopilotActionResponse = RunTicketCopilotActionResponses[keyof RunTicketCopilotActionResponses];
 
 export type GetAgentContextData = {
     body?: never;
