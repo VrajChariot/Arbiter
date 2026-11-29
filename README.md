@@ -36,7 +36,18 @@ After any backend API change: run the backend, then `cd FE && pnpm gen` and comm
 
 Two cookie names let a guest tab and a staff tab stay open in the same browser. Only token hashes are stored.
 
-Staff users are derived from `BE/data/arbio/people.json` (`app/adapters/arbio_people.py`): Guest Communication employees are specialists, Property Managers and Guest Experience are managers, Field Ops employees and technician / cleaning-partner companies with an email are field users. All staff share `SEED_STAFF_PASSWORD`; field users have no password.
+Staff users are derived from `BE/data/arbio/people.json` (`app/adapters/arbio_people.py`). Logins exist only for Guest Communication (4 specialists) and the Guest Experience manager (Priya Menon). Property managers are people the demo plays itself: they are named on tickets and get mail and the `/fix/:token` link, but have no password. Field Ops employees and technician / cleaning-partner companies with an email are field users (no password, `/f/:token` links). Logged-in staff share `SEED_STAFF_PASSWORD`. With `DEMO_MODE=true` the login page offers one-click shortcuts and the guest demo login.
+
+## Tickets, calls and the copilot
+
+- **Intake.** A new request stays a draft while the agent asks up to two follow-up questions; the ticket is created from the whole conversation. Emergencies (danger to people), a request for a person and complete first messages create it at once. Water problems are `building_emergency` or `broken_in_flat`, not the emergency category.
+- **Owner.** Every guest ticket goes to the guest-comms specialist with the fewest open tickets (ties: assigned least recently, then name). Mailing a field task or the property manager puts that task in `waiting`; a specialist taking over starts the "tell the guest" task. The ticket status follows its open tasks.
+- **Calls.** A guest on a voice call can tap Talk to a person; the agent also hands off when it must (emergency, agent error, two blocked replies, relocation, a high or urgent case). Routine follow-ups do not ring. Ring stages: ticket owner, then all guest-comms specialists after 20 s, then the manager after 45 s (emergencies ring everyone at once), with a callback task if nobody answers. The first claim wins and becomes the ticket's guest contact. `CALL_RING_TICK_S` sets the ring timer loop.
+- **Audio.** After a claim the specialist can talk by browser-to-browser WebRTC (Opus, STUN only, signalling over REST plus the realtime hub), with Mute and End call. Typing stays as the fallback. Audio is not stored; the call transcript is the conversation messages.
+- **Copilot.** While a person owns a conversation (chat or call) a sticky panel shows up to three suggestions for the latest turn, updated in real time and visible to staff only. It keeps no history, only a list of what the specialist did with them. Actions come from a server allowlist.
+- **After a call.** The transcript is summarised, a private note is written, the teams named in the summary are notified and, where a call is needed, get a task.
+- **Web search.** Tavily lookups for local tips are anchored to the apartment's street and city, not to the guest's or the server's location.
+- **Voice input.** Speech is sent to the agent after a 900 ms pause and only if the mic rose above room level, so noise does not become turns.
 
 ## Security
 

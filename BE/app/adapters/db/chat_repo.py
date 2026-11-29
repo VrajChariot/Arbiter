@@ -31,6 +31,8 @@ class ReservationContext:
     language: str
     scope_ids: frozenset[str]  # unit, building, property and city ids of the unit
     unit_facts: str = ""
+    unit_address: str = ""
+    unit_city: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,8 @@ async def reservation_context(db: AsyncSession, reservation_id: str) -> Reservat
         language=language_or_default(guest.language),
         scope_ids=frozenset(scope),
         unit_facts=unit_facts,
+        unit_address=unit.address or "",
+        unit_city=unit.city or "",
     )
 
 
