@@ -361,10 +361,11 @@ async def _turn(
                 and matched_ct.allow_web_search
                 and web_lookup is not None
             ):
-                web_results = await web_lookup.search(decision.web_search.strip(), max_results=5)
+                search_query = _near_unit(decision.web_search, ctx)
+                web_results = await web_lookup.search(search_query, max_results=5)
                 if web_results:
                     web_prompt = build_web_followup_prompt(
-                        prompt, decision.web_search.strip(), web_results, matched_ct
+                        prompt, search_query, web_results, matched_ct
                     )
                     web_dec, web_usage = await _ask_model(
                         llm, tier="fast", system=system, prompt=web_prompt
@@ -705,6 +706,17 @@ async def _turn(
         fix_ticket_ids=fix_ticket_ids,
         call_change=call_change,
     )
+
+
+def _near_unit(query: str, ctx: chat_repo.ReservationContext) -> str:
+    """A web search is about the guest's apartment, not wherever the search runs from: the
+    apartment's street and city are added unless the model's query already names the city."""
+    query = query.strip()
+    city = ctx.unit_city.strip()
+    if city and city.casefold() in query.casefold():
+        return query
+    place = ", ".join(part for part in (ctx.unit_address.strip(), city) if part)
+    return f"{query} near {place}" if place else query
 
 
 def _emergency_text(playbook: Playbook, language: str) -> str:
