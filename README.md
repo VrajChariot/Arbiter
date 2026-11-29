@@ -1,5 +1,7 @@
 # Arbiter
 
+**Architecture:** start with the backend ports-and-adapters (hexagon) diagram, [`architecture-hexagonal/arbiter-hexagon.html`](architecture-hexagonal/arbiter-hexagon.html). Open it in a browser.
+
 Every guest problem, decided and tracked until fixed. One case engine with three views: a guest portal (chat and voice, one thread per ticket), a ticket page per case with the live conversation, and a self-updating ticket board. Built for the Big Berlin Hack, Arbio track "From Guest Problem to Fixed".
 
 ## What came from the starter
