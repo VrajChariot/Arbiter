@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type RefObject } from 'react'
-import { Link, useParams } from 'react-router'
+import { useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { getTicket, getTicketConversation } from '@/client/sdk.gen'
 import type { ConversationDetail, TicketDetail } from '@/client/types.gen'
@@ -21,33 +21,38 @@ import { useLiveEvents } from '@/lib/live'
 import { cn } from '@/lib/utils'
 import { AgentContextPanel } from './AgentContextPanel'
 import { ConversationPanel } from './ConversationPanel'
+import { useUnreadMessages } from './useUnread'
 
 /** Staff chrome is English for now, matching the board. */
 const LANG: Lang = 'en'
 
-type Tab = 'conversation' | 'case' | 'agent' | 'stay'
-type RailTab = Exclude<Tab, 'conversation'>
+type Tab = 'overview' | 'conversation' | 'agent' | 'stay'
 type Stay = ConversationDetail['stay']
 
-const RAIL_TABS: RailTab[] = ['case', 'agent', 'stay']
 const TAB_LABEL: Record<Tab, StringKey> = {
+  overview: 'ticket.tab.case',
   conversation: 'ticket.tab.conversation',
-  case: 'ticket.tab.case',
   agent: 'ticket.tab.agent',
   stay: 'ticket.tab.stay',
 }
 /** Live events that change what the conversation pane shows. */
 const CONVERSATION_EVENTS: Record<string, true> = { message: true, owner: true, 'suggestions.ready': true }
 
-/** One ticket: its case, its guest conversation (when bound) and the agent's context. */
 /** Statuses that end a ticket: its chat is read-only and its to-do list is finished. */
 const CLOSED = new Set<string>(['resolved', 'resolved_by_agent'])
 
+const tabId = (tab: Tab) => `ticket-tab-${tab}`
+const panelId = (tab: Tab) => `ticket-panel-${tab}`
+
 export function TicketPage() {
   const { ticketId = '' } = useParams()
+  // Keyed so draft, tab and unread state never leak from one ticket to the next.
+  return <TicketView key={ticketId} ticketId={ticketId} />
+}
+
+function TicketView({ ticketId }: { ticketId: string }) {
   const qc = useQueryClient()
-  const [showChat, setShowChat] = useState(true)
-  const [railTab, setRailTab] = useState<RailTab>('case')
+  const [params, setParams] = useSearchParams()
   const [activityOpen, setActivityOpen] = useState(false)
   const activityButton = useRef<HTMLButtonElement>(null)
 
@@ -58,13 +63,21 @@ export function TicketPage() {
   })
   const ticket = detail.data
   const conversationId = ticket?.conversation_id ?? null
+  const hasChat = conversationId !== null
   const conversation = useQuery({
     queryKey: ticketKeys.conversation(ticketId),
     queryFn: async () =>
       (await getTicketConversation({ path: { ticket_id: ticketId }, throwOnError: true })).data,
-    enabled: conversationId !== null,
+    enabled: hasChat,
     retry: false,
   })
+
+  const requested = params.get('tab')
+  const tab: Tab =
+    requested === 'agent' || requested === 'stay' || (requested === 'conversation' && hasChat)
+      ? requested
+      : 'overview'
+  const unread = useUnreadMessages(ticketId, conversation.data?.messages, tab === 'conversation')
 
   useLiveEvents(
     'staff',
@@ -82,8 +95,10 @@ export function TicketPage() {
   if (detail.isError) return <TicketLoadError error={detail.error} onRetry={() => void detail.refetch()} />
   if (!ticket) return <TicketSkeleton />
 
-  const hasChat = conversationId !== null
-  const showConversation = hasChat && showChat
+  const tabs: Tab[] = hasChat ? ['overview', 'conversation', 'agent', 'stay'] : ['overview', 'agent', 'stay']
+  const selectTab = (next: Tab) => {
+    setParams(next === 'overview' ? {} : { tab: next }, { replace: true })
+  }
   const closeActivity = () => {
     setActivityOpen(false)
     // The dialog takes focus on open; return it to the row that opened it.
@@ -98,65 +113,55 @@ export function TicketPage() {
       <TicketHeader ticket={ticket} guest={conversation.data?.stay.guest.name ?? null} />
       {!hasChat && <p className="t-sans-14 text-foreground/70">{t(LANG, 'ticket.noChat')}</p>}
 
-      <div role="tablist" aria-label={t(LANG, 'ticket.tabs')} className="flex flex-wrap gap-1">
-        {hasChat && (
-          <TabButton selected={showConversation} onSelect={() => setShowChat(true)}>
-            {t(LANG, TAB_LABEL.conversation)}
-          </TabButton>
+      <TabBar tabs={tabs} selected={tab} unread={unread} onSelect={selectTab} />
+
+      <div role="tabpanel" id={panelId('overview')} aria-labelledby={tabId('overview')} hidden={tab !== 'overview'}>
+        {tab === 'overview' && (
+          <CaseBody ticket={ticket} onOpenActivity={() => setActivityOpen(true)} activityButton={activityButton} />
         )}
-        {RAIL_TABS.map((tab) => (
-          <TabButton
-            key={tab}
-            selected={!showConversation && railTab === tab}
-            onSelect={() => {
-              setRailTab(tab)
-              setShowChat(false)
-            }}
-          >
-            {t(LANG, TAB_LABEL[tab])}
-          </TabButton>
-        ))}
       </div>
 
-      <div className={cn('grid gap-6', hasChat && 'lg:grid-cols-[minmax(0,1fr)_400px]')}>
-        {hasChat && (
-          <div className={cn('min-w-0 flex-col', showConversation ? 'flex' : 'hidden', 'lg:flex')}>
-            {conversation.isPending && <Skeleton className="h-96 w-full" />}
-            {conversation.isError && (
-              <p role="alert" className="t-sans-14">
-                {errorMessage(conversation.error, t(LANG, 'ticket.loadError'))}
-              </p>
-            )}
-            {conversation.data && (
-              <ConversationPanel
-                ticketId={ticketId}
-                conversation={conversation.data}
-                closed={ticket !== undefined && CLOSED.has(ticket.status)}
-              />
-            )}
-          </div>
-        )}
-
-        <div className={cn('min-w-0 flex-col gap-6', showConversation ? 'hidden lg:flex' : 'flex')}>
-          {railTab === 'case' && (
-            <CaseBody
-              ticket={ticket}
-              wide={!hasChat}
-              onOpenActivity={() => setActivityOpen(true)}
-              activityButton={activityButton}
+      {hasChat && (
+        // Stays mounted while another tab is open so a half-written reply survives a look at the overview.
+        <div
+          role="tabpanel"
+          id={panelId('conversation')}
+          aria-labelledby={tabId('conversation')}
+          hidden={tab !== 'conversation'}
+        >
+          {conversation.isPending && <Skeleton className="mx-auto h-96 w-full max-w-3xl" />}
+          {conversation.isError && (
+            <p role="alert" className="t-sans-14">
+              {errorMessage(conversation.error, t(LANG, 'ticket.loadError'))}
+            </p>
+          )}
+          {conversation.data && (
+            <ConversationPanel
+              ticketId={ticketId}
+              conversation={conversation.data}
+              closed={CLOSED.has(ticket.status)}
+              active={tab === 'conversation'}
             />
           )}
-          {railTab === 'agent' && <AgentContextPanel ticketId={ticketId} />}
-          {railTab === 'stay' &&
-            (conversation.isPending && hasChat ? (
-              <Skeleton className="h-40 w-full" />
-            ) : conversation.data ? (
-              <StayPanel stay={conversation.data.stay} />
-            ) : (
-              <p className="t-sans-14 text-foreground/70">{t(LANG, 'ticket.noChat')}</p>
-            ))}
         </div>
-      </div>
+      )}
+
+      {tab === 'agent' && (
+        <div role="tabpanel" id={panelId('agent')} aria-labelledby={tabId('agent')} className="max-w-3xl">
+          <AgentContextPanel ticketId={ticketId} />
+        </div>
+      )}
+      {tab === 'stay' && (
+        <div role="tabpanel" id={panelId('stay')} aria-labelledby={tabId('stay')} className="max-w-3xl">
+          {conversation.isPending && hasChat ? (
+            <Skeleton className="h-40 w-full" />
+          ) : conversation.data ? (
+            <StayPanel stay={conversation.data.stay} />
+          ) : (
+            <p className="t-sans-14 text-foreground/70">{t(LANG, 'ticket.noChat')}</p>
+          )}
+        </div>
+      )}
 
       {activityOpen && <ActivityDialog ticket={ticket} lang={LANG} onClose={closeActivity} />}
     </div>
@@ -186,39 +191,68 @@ function TicketHeader({ ticket, guest }: { ticket: TicketDetail; guest: string |
   )
 }
 
-function TabButton({
+function TabBar({
+  tabs,
   selected,
+  unread,
   onSelect,
-  children,
 }: {
-  selected: boolean
-  onSelect: () => void
-  children: string
+  tabs: Tab[]
+  selected: Tab
+  unread: number
+  onSelect: (tab: Tab) => void
 }) {
+  const onKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (step === 0) return
+    event.preventDefault()
+    const next = tabs[(index + step + tabs.length) % tabs.length]
+    onSelect(next)
+    document.getElementById(tabId(next))?.focus()
+  }
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={selected}
-      onClick={onSelect}
-      className={cn(
-        't-sans-14 inline-flex h-8 items-center rounded-card px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        selected ? 'bg-card text-foreground' : 'text-foreground/70',
-      )}
-    >
-      {children}
-    </button>
+    <div role="tablist" aria-label={t(LANG, 'ticket.tabs')} className="flex flex-wrap gap-1">
+      {tabs.map((tab, index) => {
+        const active = tab === selected
+        return (
+          <button
+            key={tab}
+            id={tabId(tab)}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            aria-controls={panelId(tab)}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onSelect(tab)}
+            onKeyDown={(event) => onKey(event, index)}
+            className={cn(
+              't-sans-14 inline-flex h-9 items-center gap-2 rounded-card px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              active ? 'bg-card text-foreground' : 'text-foreground/70 hover:text-foreground',
+            )}
+          >
+            {t(LANG, TAB_LABEL[tab])}
+            {tab === 'conversation' && unread > 0 && (
+              <span
+                // Re-keyed on every new message so the badge pulses once.
+                key={unread}
+                className="badge-ping t-sans-12 inline-flex h-5 items-center rounded-full bg-accent px-2 font-medium text-accent-foreground ring-1 ring-inset ring-foreground/20"
+              >
+                {t(LANG, 'ticket.tab.unread', { count: String(unread) })}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
 function CaseBody({
   ticket,
-  wide,
   onOpenActivity,
   activityButton,
 }: {
   ticket: TicketDetail
-  wide: boolean
   onOpenActivity: () => void
   activityButton: RefObject<HTMLButtonElement | null>
 }) {
@@ -228,7 +262,7 @@ function CaseBody({
       <NextStep ticket={ticket} lang={LANG} actions={actions} />
       <ActionErrors errors={actions.errors} lang={LANG} />
 
-      <div className={cn('grid gap-8', wide && 'md:grid-cols-[minmax(0,1fr)_320px]')}>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-8">
           <WhatsHappening ticket={ticket} lang={LANG} />
           {!CLOSED.has(ticket.status) && <TodoList ticket={ticket} lang={LANG} actions={actions} />}
