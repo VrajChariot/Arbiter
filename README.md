@@ -2,6 +2,17 @@
 
 **Architecture:** start with the backend ports-and-adapters (hexagon) diagram, [`architecture-hexagonal/arbiter-hexagon.html`](architecture-hexagonal/arbiter-hexagon.html). Open it in a browser.
 
+## Partner technology used and how
+
+| Partner | How Arbiter uses it |
+|---|---|
+| **Google Gemini** | The agent's brain. Three model tiers (`lite`, `fast`, `strong`) read the guest's message with the unit facts and the playbook and decide the case type, priority, reply and whether a person is needed. The copilot (`lite`) whispers suggestions to the specialist during a conversation, and the call summary (`fast`) writes the summary and follow-up teams after a call. A Gemini Decision model classifies inbound mail and partner replies, with a Flash fallback. |
+| **Tavily** | Web search for local questions the unit data cannot answer (nearest pharmacy, local tips). Each search is anchored to the apartment's street and city, and the answer is grounded in the returned sources. |
+| **Gradium** | Voice for the guest portal: streaming speech-to-text for what the guest says and text-to-speech for the agent's replies (English and German voices). The backend only mints short-lived tokens; audio goes browser to Gradium. The specialist's own speech is transcribed the same way during a takeover. |
+| **Vonage Verify** | Optional second factor for staff login (SMS one-time code), switched on with `TWO_FACTOR_PROVIDER=vonage`. |
+
+The mock operating data (units, reservations, guests, people, jobs) comes from the Arbio data pack, see [Data mapping](#data-mapping). Everything else is open source: FastAPI, Postgres, React, Mailpit for the demo mailbox.
+
 Every guest problem, decided and tracked until fixed. One case engine with three views: a guest portal (chat and voice, one thread per ticket), a ticket page per case with the live conversation, and a self-updating ticket board. Built for the Big Berlin Hack, Arbio track "From Guest Problem to Fixed".
 
 ## What came from the starter
