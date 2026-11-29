@@ -9,7 +9,7 @@
 | **Google Gemini** | The agent's brain. Three model tiers (`lite`, `fast`, `strong`) read the guest's message with the unit facts and the playbook and decide the case type, priority, reply and whether a person is needed. The copilot (`lite`) whispers suggestions to the specialist during a conversation, and the call summary (`fast`) writes the summary and follow-up teams after a call. The **Decision model** (`gemini-decision-1`) classifies inbound partner messages, see below. |
 | **Tavily** | Web search for local questions the unit data cannot answer (nearest pharmacy, local tips). Each search is anchored to the apartment's street and city, and the answer is grounded in the returned sources. |
 | **Gradium** | Voice for the guest portal: streaming speech-to-text for what the guest says and text-to-speech for the agent's replies (English and German voices). The backend only mints short-lived tokens; audio goes browser to Gradium. The specialist's own speech is transcribed the same way during a takeover. |
-| **Vonage Verify** | Optional second factor for staff login (SMS one-time code), switched on with `TWO_FACTOR_PROVIDER=vonage`. |
+| **Aikido** | Security scanning of the GitHub repository. The scan is connected to the repo, and its findings are the basis of the Security section below. |
 
 **The Gemini Decision model** (`DECISION_MODEL=gemini-decision-1`, called through the Gemini Decisions API in `BE/app/adapters/gemini/decision.py`) is the classifier for inbound partner messages: replies from technicians and cleaners, property managers, owners, and mail landing in the inbox. Instead of free text it answers structured questions about each message and returns an answer, class probabilities and a confidence for every one:
 
