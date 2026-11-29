@@ -34,6 +34,7 @@ class PendingDelivery:
     created_at: datetime
     email: bool
     recipient_email: str | None
+    tags: tuple[str, ...] = ()  # mail tags (Mailpit X-Tags): recipient role, team, kind
 
 
 class NotificationView(BaseModel):

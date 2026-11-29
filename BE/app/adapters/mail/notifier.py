@@ -5,13 +5,22 @@ from datetime import datetime
 from email.message import EmailMessage
 
 import aiosmtplib
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.db.models import Notification
+from app.adapters.db.models import Notification, User
 from app.ports.notifier import NotificationIn, PendingDelivery
 from app.realtime.hub import Hub
 
 log = logging.getLogger(__name__)
+
+
+def _tags(user: User | None, kind: str) -> tuple[str, ...]:
+    """Mailpit shows these as filterable tags: who the mail is for, their team, what it is about."""
+    tags = [kind]
+    if user is not None:
+        tags = [user.role.value, *([user.team] if user.team else []), kind]
+    return tuple(dict.fromkeys(t.replace(" ", "_") for t in tags))
 
 
 class MailpitNotifier:
@@ -27,6 +36,12 @@ class MailpitNotifier:
         self, db: AsyncSession, items: Sequence[NotificationIn], *, now: datetime
     ) -> list[PendingDelivery]:
         out: list[PendingDelivery] = []
+        ids = {item.user_id for item in items}
+        users = (
+            {u.id: u for u in (await db.execute(sa.select(User).where(User.id.in_(ids)))).scalars()}
+            if ids
+            else {}
+        )
         for item in items:
             nid = uuid.uuid4()
             db.add(
@@ -55,6 +70,7 @@ class MailpitNotifier:
                     created_at=now,
                     email=item.email,
                     recipient_email=item.recipient_email,
+                    tags=_tags(users.get(item.user_id), item.kind),
                 )
             )
         if out:
@@ -78,6 +94,8 @@ class MailpitNotifier:
         msg = EmailMessage()
         msg["From"] = self._mail_from
         msg["To"] = item.recipient_email or ""
+        if item.tags:
+            msg["X-Tags"] = ", ".join(item.tags)
         msg["Subject"] = item.title
         body = f"{item.body}\n\n{item.link}" if item.link else item.body
         msg.set_content(body)
