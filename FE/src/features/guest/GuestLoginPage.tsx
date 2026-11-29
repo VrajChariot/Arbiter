@@ -11,6 +11,13 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { browserLang, formatDate, t, type Lang, type StringKey } from '@/lib/i18n'
 
+const GROUPS = ['in_house', 'upcoming', 'past'] as const
+const GROUP_KEY: Record<GuestDemoAccount['stay'], StringKey> = {
+  in_house: 'guestportal.login.group.inHouse',
+  upcoming: 'guestportal.login.group.upcoming',
+  past: 'guestportal.login.group.past',
+}
+
 const STAY_KEY: Record<GuestDemoAccount['stay'], StringKey> = {
   in_house: 'guestportal.login.inHouse',
   upcoming: 'guestportal.login.upcoming',
@@ -77,25 +84,37 @@ export function GuestLoginPage() {
         <p className="t-sans-14 text-foreground/70">{t(lang, 'guestportal.login.empty')}</p>
       )}
 
-      {accounts.isSuccess && accounts.data.length > 0 && (
-        <ul className="flex flex-col gap-3">
-          {accounts.data.map((account) => (
-            <li key={account.reservation_id}>
-              <button
-                type="button"
-                disabled={login.isPending}
-                onClick={() => login.mutate({ body: { reservation_id: account.reservation_id } })}
-                className="flex w-full min-w-0 flex-col gap-1 rounded-card border border-border bg-card p-4 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-              >
-                <span className="t-display-16">{account.guest_name}</span>
-                <span className="t-sans-14 text-foreground/70">
-                  {account.unit_name} · {stayLabel(account, lang)} · {languageName(account.language, lang)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {accounts.isSuccess &&
+        GROUPS.map((stay) => {
+          const group = accounts.data.filter((account) => account.stay === stay)
+          if (group.length === 0) return null
+          return (
+            <section key={stay} aria-labelledby={`stay-${stay}`} className="flex flex-col gap-3">
+              <h2 id={`stay-${stay}`} className="t-display-16">
+                {t(lang, GROUP_KEY[stay])} <span className="t-mono-12 text-foreground/70">{group.length}</span>
+              </h2>
+              <ul className="flex flex-col gap-3">
+                {group.map((account) => (
+                  <li key={account.reservation_id}>
+                    <button
+                      type="button"
+                      disabled={login.isPending}
+                      onClick={() => login.mutate({ body: { reservation_id: account.reservation_id } })}
+                      className="flex w-full min-w-0 flex-col gap-1 rounded-card border border-border bg-card p-4 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                    >
+                      <span className="t-display-16">{account.guest_name}</span>
+                      <span className="t-sans-14 text-foreground/70">
+                        {account.unit_name}
+                        {stay !== 'in_house' && ` · ${stayLabel(account, lang)}`} ·{' '}
+                        {languageName(account.language, lang)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
 
       {login.isError && (
         <p role="alert" className="t-sans-14">

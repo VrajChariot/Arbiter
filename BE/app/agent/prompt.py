@@ -41,11 +41,13 @@ CATEGORY_GUIDE = (
     "Set case_type_id to the best matching case type.\n"
     "- status_update: asks about, or adds detail to, an open case of this guest. "
     "Set case_type_id to that open case's type.\n"
-    "- resolution_signal: says the problem is fixed or gone. "
+    "- resolution_signal: says the problem is fixed or gone, or accepts the answer or help just "
+    "given (okay thanks, that works, got it) while an open case waits on that answer. "
     "Set case_type_id to the open case's type.\n"
     "- needs_human: unclear, sensitive, complaining, or anything outside the menu. "
     'Set case_type_id to "" unless a menu type clearly fits, and set needs_human=true.\n'
-    '- noise: small talk or thanks that needs no action. Set case_type_id to "".\n'
+    "- noise: small talk or thanks that needs no action and answers no open case. "
+    'Set case_type_id to "".\n'
     "- emergency: any danger to people or property "
     "(fire, gas, flood with risk, injury, illness that may be serious).\n"
 )
