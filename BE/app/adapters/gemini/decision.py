@@ -12,8 +12,18 @@ DECISION_TIMEOUT_S = 3.0
 
 def _question_payload(q: Q) -> dict[str, Any]:
     if isinstance(q, NoulQ):
-        criteria = {"true": q.true_description or "Yes", "false": q.false_description or "No"}
-        return {"type": "noul", "criteria": criteria, "instructions": q.instructions}
+        payload: dict[str, Any] = {"type": "noul", "instructions": q.instructions}
+        criteria = {
+            key: text
+            for key, text in (
+                ("true_description", q.true_description),
+                ("false_description", q.false_description),
+            )
+            if text
+        }
+        if criteria:
+            payload["criteria"] = criteria
+        return payload
     if isinstance(q, ChoiceQ):
         return {"type": "choice", "criteria": q.options, "instructions": q.instructions}
     if not isinstance(q, ScoreQ):
@@ -56,11 +66,16 @@ class GeminiDecisionClassifier:
             ans = raw_answers.get(key)
             if ans is None:
                 raise ValueError(f"decision API returned no answer for {key}")
+            probabilities = dict(getattr(ans, "probabilities", None) or {})
             if isinstance(q, NoulQ):
-                value: str | bool = bool(getattr(ans, "value", False))
+                # A yes/no answer carries the probability of "yes" in `noul`.
+                yes = getattr(ans, "noul", None)
+                if yes is None:
+                    yes = 1.0 if getattr(ans, "value", False) else 0.0
+                value: str | bool = float(yes) >= 0.5
+                probabilities = {"true": float(yes), "false": 1.0 - float(yes)}
             else:
                 value = str(getattr(ans, "choice", ""))
-            probabilities = dict(getattr(ans, "probabilities", None) or {})
             answers[key] = Answer(
                 value=value,
                 probabilities=probabilities,
