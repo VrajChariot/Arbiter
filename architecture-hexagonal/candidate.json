@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Arbiter BE: Ports & Adapters (Hexagon)",
+    "output": ".archify/architecture-hexagonal-20261129-120000/arbiter-hexagon.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/VrajChariot/Arbiter",
+      "revision": "ccaa4c148ddedf329abbb6c00602aade4901c174"
+    },
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "frontend": { "label": "Driving adapter (inbound)" },
+        "backend": { "label": "Application core" },
+        "security": { "label": "Port (Protocol)" },
+        "cloud": { "label": "Driven adapter (outbound)" }
+      }
+    }
+  },
+  "components": [
+    { "id": "spa", "type": "frontend", "label": "React SPA", "sublabel": "FE client", "tag": "ADAPTER", "pos": [40, 100], "size": [160, 60], "sources": [{ "path": "FE/index.html", "line": 1 }] },
+    { "id": "api", "type": "frontend", "label": "FastAPI routers + WS", "sublabel": "HTTP / WebSocket", "tag": "ADAPTER", "pos": [40, 240], "size": [160, 60], "sources": [{ "path": "BE/app/main.py", "line": 118 }] },
+    { "id": "sched", "type": "frontend", "label": "Scheduler + CLI", "sublabel": "runtime loop", "tag": "ADAPTER", "pos": [40, 380], "size": [160, 60], "sources": [{ "path": "BE/app/runtime/scheduler.py", "line": 1 }, { "path": "BE/app/cli.py", "line": 1 }] },
+
+    { "id": "usecases", "type": "backend", "label": "Use cases", "sublabel": "ingest, assign, resolve, closure...", "pos": [320, 40], "size": [170, 480], "sources": [{ "path": "BE/app/use_cases/ingest_event.py", "line": 1 }] },
+    { "id": "domain", "type": "backend", "label": "Domain", "sublabel": "pure rules, no vendor SDK", "pos": [320, 580], "size": [170, 60], "sources": [{ "path": "BE/app/domain/reconcile.py", "line": 1 }] },
+
+    { "id": "p-store", "type": "security", "label": "Persistence ports", "sublabel": "TicketStore, UnitAvailability, BookingPort", "tag": "PORT", "pos": [600, 40], "size": [190, 60], "sources": [{ "path": "BE/app/ports/tickets.py", "line": 18 }, { "path": "BE/app/ports/availability.py", "line": 43 }, { "path": "BE/app/ports/booking.py", "line": 47 }] },
+    { "id": "p-llm", "type": "security", "label": "AI ports", "sublabel": "LLM, Classifier", "tag": "PORT", "pos": [600, 120], "size": [190, 60], "sources": [{ "path": "BE/app/ports/llm.py", "line": 25 }, { "path": "BE/app/ports/classifier.py", "line": 50 }] },
+    { "id": "p-web", "type": "security", "label": "WebLookup", "sublabel": "web search", "tag": "PORT", "pos": [600, 200], "size": [190, 60], "sources": [{ "path": "BE/app/ports/web_lookup.py", "line": 12 }] },
+    { "id": "p-2fa", "type": "security", "label": "SecondFactor", "sublabel": "verification", "tag": "PORT", "pos": [600, 280], "size": [190, 60], "sources": [{ "path": "BE/app/ports/second_factor.py", "line": 4 }] },
+    { "id": "p-notify", "type": "security", "label": "Notifier", "sublabel": "outbound mail", "tag": "PORT", "pos": [600, 360], "size": [190, 60], "sources": [{ "path": "BE/app/ports/notifier.py", "line": 52 }] },
+    { "id": "p-play", "type": "security", "label": "PlaybookProvider", "sublabel": "policy source", "tag": "PORT", "pos": [600, 440], "size": [190, 60], "sources": [{ "path": "BE/app/ports/playbook.py", "line": 6 }] },
+    { "id": "p-clock", "type": "security", "label": "Clock", "sublabel": "time source", "tag": "PORT", "pos": [600, 520], "size": [190, 60], "sources": [{ "path": "BE/app/ports/clock.py", "line": 5 }] },
+
+    { "id": "a-pg", "type": "cloud", "label": "Postgres adapters", "sublabel": "PostgresTicketStore, PostgresBooking...", "tag": "ADAPTER", "pos": [900, 40], "size": [210, 60], "sources": [{ "path": "BE/app/adapters/db/ticket_store.py", "line": 77 }, { "path": "BE/app/adapters/db/booking.py", "line": 49 }, { "path": "BE/app/adapters/db/unit_availability.py", "line": 41 }] },
+    { "id": "a-gem", "type": "cloud", "label": "Gemini adapters", "sublabel": "GeminiLLM, FlashClassifier", "tag": "ADAPTER", "pos": [900, 120], "size": [210, 60], "sources": [{ "path": "BE/app/adapters/gemini/llm.py", "line": 12 }, { "path": "BE/app/adapters/gemini/flash_classifier.py", "line": 38 }] },
+    { "id": "a-tav", "type": "cloud", "label": "TavilyWebLookup", "sublabel": "Tavily", "tag": "ADAPTER", "pos": [900, 200], "size": [210, 60], "sources": [{ "path": "BE/app/adapters/tavily/lookup.py", "line": 11 }] },
+    { "id": "a-von", "type": "cloud", "label": "VonageVerify", "sublabel": "Vonage", "tag": "ADAPTER", "pos": [900, 280], "size": [210, 60], "sources": [{ "path": "BE/app/adapters/vonage/verify.py", "line": 22 }] },
+    { "id": "a-mail", "type": "cloud", "label": "MailpitNotifier", "sublabel": "SMTP", "tag": "ADAPTER", "pos": [900, 360], "size": [210, 60], "sources": [{ "path": "BE/app/adapters/mail/notifier.py", "line": 26 }] },
+    { "id": "a-yaml", "type": "cloud", "label": "YamlPlaybookProvider", "sublabel": "YAML file", "tag": "ADAPTER", "pos": [900, 440], "size": [210, 60], "sources": [{ "path": "BE/app/adapters/playbook/yaml_provider.py", "line": 23 }] },
+    { "id": "a-clock", "type": "cloud", "label": "System / Simulated clock", "sublabel": "demo mode swaps it", "tag": "ADAPTER", "pos": [900, 520], "size": [210, 60], "sources": [{ "path": "BE/app/adapters/clock.py", "line": 4 }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Hexagon: application core + ports", "wraps": ["usecases", "domain", "p-store", "p-llm", "p-web", "p-2fa", "p-notify", "p-play", "p-clock"] }
+  ],
+  "connections": [
+    { "id": "spa-api", "from": "spa", "to": "api", "label": "HTTP", "fromSide": "bottom", "toSide": "top" },
+    { "id": "api-uc", "from": "api", "to": "usecases", "label": "calls" },
+    { "id": "sched-uc", "from": "sched", "to": "usecases", "label": "calls" },
+    { "id": "uc-domain", "from": "usecases", "to": "domain", "label": "applies rules", "fromSide": "bottom", "toSide": "top" },
+    { "id": "uc-store", "from": "usecases", "to": "p-store", "label": "uses" },
+    { "id": "uc-llm", "from": "usecases", "to": "p-llm", "label": "uses" },
+    { "id": "uc-web", "from": "usecases", "to": "p-web", "label": "uses" },
+    { "id": "uc-2fa", "from": "usecases", "to": "p-2fa", "label": "uses" },
+    { "id": "uc-notify", "from": "usecases", "to": "p-notify", "label": "uses" },
+    { "id": "uc-play", "from": "usecases", "to": "p-play", "label": "uses" },
+    { "id": "uc-clock", "from": "usecases", "to": "p-clock", "label": "uses" },
+    { "id": "pg-impl", "from": "a-pg", "to": "p-store", "label": "implements" },
+    { "id": "gem-impl", "from": "a-gem", "to": "p-llm", "label": "implements" },
+    { "id": "tav-impl", "from": "a-tav", "to": "p-web", "label": "implements" },
+    { "id": "von-impl", "from": "a-von", "to": "p-2fa", "label": "implements" },
+    { "id": "mail-impl", "from": "a-mail", "to": "p-notify", "label": "implements" },
+    { "id": "yaml-impl", "from": "a-yaml", "to": "p-play", "label": "implements" },
+    { "id": "clock-impl", "from": "a-clock", "to": "p-clock", "label": "implements" }
+  ],
+  "cards": [
+    { "dot": "amber", "title": "Known deviations", "items": ["Gradium voice has no port: api/voice.py imports the adapter directly", "Many use cases and routes still import Postgres/ORM classes directly (PORTS_ADAPTERS_AUDIT.md)", "Driving side calls use cases directly; no inbound port layer"] }
+  ]
+}

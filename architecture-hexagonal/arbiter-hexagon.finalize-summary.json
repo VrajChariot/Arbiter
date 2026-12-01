@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/vrajshah/Miscellenious/project/Arbiter/.archify/architecture-hexagonal-20261129-120000/candidate.json",
+    "sha256": "f444d0d1d8a602b1994b8a9fe7a836fa96cef6c7a2f7b05fe49a8ad1ca55dc9f",
+    "bytes": 7372
+  },
+  "artifact": {
+    "path": "/Users/vrajshah/Miscellenious/project/Arbiter/.archify/architecture-hexagonal-20261129-120000/arbiter-hexagon.html",
+    "sha256": "d25aa8dbc24474a3991a98b6226815448bec1edbf0dd938ab902000926a3bd8a",
+    "bytes": 874013
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/vrajshah/Miscellenious/project/Arbiter/.archify/architecture-hexagonal-20261129-120000/arbiter-hexagon.finalize.json",
+    "summaryReceipt": "/Users/vrajshah/Miscellenious/project/Arbiter/.archify/architecture-hexagonal-20261129-120000/arbiter-hexagon.finalize-summary.json",
+    "browserCheckReceipt": "/Users/vrajshah/Miscellenious/project/Arbiter/.archify/architecture-hexagonal-20261129-120000/arbiter-hexagon.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.3.2",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.2",
+    "severity": "normal",
+    "summary": "Includes archify-pr in default installs, adds offline in-page update notices with Agent prompts, speeds slow update checks, and polishes PR diagrams.",
+    "checkedAt": "2026-11-29T11:57:21.382Z",
+    "source": "network",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.3.2. A newer release is available. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.2. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:932d915f83fdbf44796cc6b20b085455a763491306e1b8dee92047e11dddc0ea"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 4753,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

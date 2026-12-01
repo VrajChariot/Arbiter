@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "11ec42a3-ee96-41e6-a451-0c196a419fba",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/vrajshah/Miscellenious/project/Arbiter/.archify/architecture-hexagonal-20261129-120000/candidate.json",
+  "output": "/Users/vrajshah/Miscellenious/project/Arbiter/.archify/architecture-hexagonal-20261129-120000/arbiter-hexagon.html",
+  "specification": {
+    "sha256": "f444d0d1d8a602b1994b8a9fe7a836fa96cef6c7a2f7b05fe49a8ad1ca55dc9f",
+    "bytes": 7372
+  },
+  "artifact": {
+    "sha256": "d25aa8dbc24474a3991a98b6226815448bec1edbf0dd938ab902000926a3bd8a",
+    "bytes": 874013
+  }
+}
