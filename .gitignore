@@ -8,3 +8,4 @@ __pycache__
 .agents
 
 BE/evals/results/
+architecture-hexagonal/*.json
